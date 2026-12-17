@@ -35,14 +35,17 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const weekStart = addDays(today, -dayIndex(today));
   const weekDates = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
   const isWeek = sp.d === "week";
-  const isChanges = sp.d === "changes";
+  const isEvents = sp.d === "events";
   const picked = typeof sp.day === "string" && weekDates.includes(sp.day) ? sp.day : sp.d === "tomorrow" && weekDates.includes(tomorrow) ? tomorrow : today;
   const slots = (await sql`select period, starts, ends from bell_times`) as Row[];
   const time = new Map(slots.map((s) => [s.period as number, s]));
 
-  const dates = isChanges
-    ? Array.from({ length: 14 }, (_, i) => addDays(today, i)).filter((d) => dayIndex(d) <= 5)
-    : isWeek ? weekDates : [picked];
+  const dates = isEvents ? [] : isWeek ? weekDates : [picked];
+  const events = isEvents
+    ? ((await sql`select distinct date::text as date, tab, text, period_from, period_to from change_notices
+        where class_id = ${cls.id as string} and tab in ('exams','events') and date >= ${today}::date and date < ${addDays(today, 14)}::date
+        order by date, period_from nulls first, text`) as Row[])
+    : [];
   const days = await Promise.all(dates.map(async (date) => ({ date, ...(await classDay(cls.id as string, date, dayIndex(date))) })));
   const notYetPublished = !isWeek && picked === tomorrow && !days[0].published && nowIL() < "21:30";
 
@@ -57,13 +60,13 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
           <div className="flex gap-2 text-sm">
-            <Link href="/student/groups" className={btnGhost + " px-3 py-1.5"}>מגמות והקבצות</Link>
+            <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={(isEvents ? btn : btnGhost) + " px-3 py-1.5"}>אירועי הערכה</Link>
             <Link href="/student?change=1" className={btnGhost + " px-3 py-1.5"}>החלפת כיתה</Link>
           </div>
         </div>
         <nav aria-label="בחירת יום" className="flex gap-1.5">
           {weekDates.map((d, i) => (
-            <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isChanges && d === picked ? "page" : undefined} className={tab(!isWeek && !isChanges && d === picked)}>
+            <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isEvents && d === picked ? "page" : undefined} className={tab(!isWeek && !isEvents && d === picked)}>
               <span>{names[i]}</span>
               <span className="text-[11px] font-normal opacity-80">{d === today ? "היום" : d === tomorrow ? "מחר" : d.slice(8, 10) + "/" + d.slice(5, 7)}</span>
             </Link>
@@ -75,11 +78,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             זו המערכת הקבועה למחר. המערכת המעודכנת תתפרסם היום ב-21:30, ואז היא תופיע כאן אוטומטית.
           </p>
         )}
-        <Link href="/student?d=changes" aria-current={isChanges ? "page" : undefined}
-          className={`flex min-h-12 items-center justify-center rounded-xl text-sm font-semibold ${isChanges ? "bg-primary text-white" : "border border-primary text-primary"}`}>
-          כל השינויים בשבועיים הקרובים
-        </Link>
-        {isChanges ? <ChangesList days={days} /> : isWeek ? <WeekGrid days={days} names={names} selected={selected} /> : days.map((d) => <DayCard key={d.date} {...d} time={time} selected={selected} showDate={false} />)}
+        {isEvents ? <EventsList items={events} /> : isWeek ? <WeekGrid days={days} names={names} selected={selected} /> : days.map((d) => <DayCard key={d.date} {...d} time={time} selected={selected} showDate={false} />)}
       </div>
     </Shell>
   );
@@ -157,30 +156,20 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
   );
 }
 
-function ChangesList({ days }: { days: ({ date: string } & Awaited<ReturnType<typeof classDay>>)[] }) {
-  const label = (l: DayLesson) =>
-    l.status === "cancelled" ? <Badge tone="danger">בוטל</Badge>
-    : l.status === "substitute" ? <Badge tone="warn">מילוי מקום</Badge>
-    : l.status === "moved" && l.period !== null ? <Badge tone="primary">{l.period < l.originalPeriod ? "הוקדם" : "נדחה"} משעה {l.originalPeriod}</Badge>
-    : <Badge tone="primary">שינוי</Badge>;
-  const groups = days
-    .filter((d) => d.published)
-    .map((d) => ({ date: d.date, items: d.lessons.filter((l) => l.status !== "regular") }))
-    .filter((g) => g.items.length > 0);
-  if (!groups.length) return <Card><Empty>אין שינויים שפורסמו בשבועיים הקרובים.</Empty></Card>;
+function EventsList({ items }: { items: Row[] }) {
+  if (!items.length) return <Card><Empty>אין מבחנים או אירועים בשבועיים הקרובים.</Empty></Card>;
+  const dates = [...new Set(items.map((i) => i.date as string))];
   return (
     <Card className="flex flex-col gap-3 !p-3">
-      {groups.map((g) => (
-        <section key={g.date}>
-          <h2 className="mb-1 font-bold">{formatDate(g.date)}</h2>
+      <h2 className="font-bold">מבחנים ואירועים בשבועיים הקרובים</h2>
+      {dates.map((d) => (
+        <section key={d}>
+          <h3 className="mb-1 text-sm font-bold text-primary">{formatDate(d)}</h3>
           <ul className="divide-y divide-line">
-            {g.items.map((l, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-                <span className="font-semibold">{l.subject}</span>
-                <span className="text-xs text-muted">שעה {l.period ?? l.originalPeriod}</span>
-                {l.teacher && <span className="text-sm text-muted">{l.teacher}</span>}
-                {l.room && <span className="text-xs text-muted">· {l.room}</span>}
-                {label(l)}
+            {items.filter((i) => i.date === d).map((i, k) => (
+              <li key={k} className="flex flex-wrap items-center gap-2 py-1.5">
+                <Badge tone={i.tab === "exams" ? "warn" : "primary"}>{i.tab === "exams" ? "מבחן" : "אירוע"}</Badge>
+                <span>{(i.text as string).replace(/^\d{1,2}\.\d{1,2}\.\d{4},\s*/, "").replace(/\s*\$/, "")}</span>
               </li>
             ))}
           </ul>
