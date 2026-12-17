@@ -15,9 +15,10 @@ export function Shell({
     <div className="flex min-h-full flex-1 flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2">דילוג לתוכן</a>
       <header className="sticky top-0 z-20 border-b border-line bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 px-4 lg:h-14 lg:flex-nowrap">
-          <div className="flex h-14 items-center lg:h-auto"><Logo /></div>
-          {nav && <nav aria-label="ניווט ראשי" className="order-last -mx-4 flex w-[calc(100%+2rem)] flex-wrap justify-center gap-x-0.5 border-t border-line px-2 lg:order-none lg:mx-0 lg:h-full lg:w-auto lg:flex-1 lg:flex-nowrap lg:justify-start lg:border-0 lg:px-0">
+        {/* One row only from xl: the admin's seven sections plus the area switch need ~1250px. Below that the sections wrap to a second row. */}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 px-4 xl:h-14 xl:flex-nowrap">
+          <div className="flex h-14 items-center xl:h-auto"><Logo /></div>
+          {nav && <nav aria-label="ניווט ראשי" className="order-last -mx-4 flex w-[calc(100%+2rem)] flex-wrap justify-center gap-x-0.5 border-t border-line px-2 xl:order-none xl:mx-0 xl:h-full xl:w-auto xl:flex-1 xl:flex-nowrap xl:justify-start xl:border-0 xl:px-0">
             {nav.map((n) => <NavLink key={n.href} href={n.href} root={n.href === "/admin" || n.href === "/teacher"}>{n.label}</NavLink>)}
           </nav>}
           <div className="ms-auto flex items-center gap-2">
@@ -32,7 +33,7 @@ export function Shell({
             {who && (
               <form action={logoutAction} className="flex items-center gap-2 text-sm">
                 {initials.length > 1 && <span aria-hidden className="grid size-8 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary-strong">{initials}</span>}
-                <span className={`max-w-36 truncate ${initials.length > 1 ? "hidden lg:inline" : "text-muted"}`}>{who}</span>
+                <span className={`max-w-36 truncate ${initials.length > 1 ? "hidden sm:inline xl:hidden" : "text-muted"}`}>{who}</span>
                 <button className="rounded-md px-2 py-1 text-muted underline-offset-4 hover:text-primary hover:underline">יציאה</button>
               </form>
             )}
