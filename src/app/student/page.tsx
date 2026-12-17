@@ -30,25 +30,27 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   if (!cls || sp.change) return <Picker grade={typeof sp.grade === "string" ? sp.grade : undefined} hasClass={!!cls} />;
 
   const selected = new Set((store.get("sf_groups")?.value ?? "").split(",").filter(Boolean));
-  const view = sp.d === "tomorrow" ? "tomorrow" : sp.d === "week" ? "week" : "today";
   const today = currentOrNextSchoolDay();
   const tomorrow = nextSchoolDay();
+  const weekStart = addDays(today, -dayIndex(today));
+  const weekDates = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
+  const isWeek = sp.d === "week";
+  const picked = typeof sp.day === "string" && weekDates.includes(sp.day) ? sp.day : sp.d === "tomorrow" && weekDates.includes(tomorrow) ? tomorrow : today;
   const slots = (await sql`select period, starts, ends from bell_times`) as Row[];
   const time = new Map(slots.map((s) => [s.period as number, s]));
 
-  const dates = view === "week"
-    ? Array.from({ length: 6 }, (_, i) => addDays(addDays(today, -dayIndex(today)), i))
-    : [view === "tomorrow" ? tomorrow : today];
+  const dates = isWeek ? weekDates : [picked];
   const days = await Promise.all(dates.map(async (date) => ({ date, ...(await classDay(cls.id as string, date, dayIndex(date))) })));
-  const notYetPublished = view === "tomorrow" && !days[0].published && nowIL() < "21:30";
+  const notYetPublished = !isWeek && picked === tomorrow && !days[0].published && nowIL() < "21:30";
 
-  const tab = (on: boolean) => `rounded-xl px-4 py-2 text-sm font-medium ${on ? "bg-primary text-white" : "border border-line bg-card"}`;
+  const names = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
+  const tab = (on: boolean) => `flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl px-1 text-sm font-semibold ${on ? "bg-primary text-white" : "border border-line bg-card"}`;
   return (
     <Shell who={`כיתה ${cls.name}`}>
-      <div className="mx-auto flex max-w-xl flex-col gap-5">
+      <div className="mx-auto flex max-w-xl flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold">{cls.name as string}</h1>
+            <h1 className="text-2xl font-bold">{cls.name as string}</h1>
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
           <div className="flex gap-2 text-sm">
@@ -56,17 +58,21 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <Link href="/student?change=1" className={btnGhost + " px-3 py-1.5"}>החלפת כיתה</Link>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Link href="/student" className={tab(view === "today")}>היום</Link>
-          <Link href="/student?d=tomorrow" className={tab(view === "tomorrow")}>מחר</Link>
-          <Link href="/student?d=week" className={tab(view === "week")}>השבוע</Link>
-        </div>
+        <nav aria-label="בחירת יום" className="flex gap-1.5">
+          {weekDates.map((d, i) => (
+            <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && d === picked ? "page" : undefined} className={tab(!isWeek && d === picked)}>
+              <span>{names[i]}</span>
+              <span className="text-[11px] font-normal opacity-80">{d === today ? "היום" : d === tomorrow ? "מחר" : d.slice(8, 10) + "/" + d.slice(5, 7)}</span>
+            </Link>
+          ))}
+          <Link href="/student?d=week" aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
+        </nav>
         {notYetPublished && (
           <p className="rounded-xl bg-warn-soft p-3 text-sm font-medium text-warn">
             זו המערכת הקבועה למחר. המערכת המעודכנת תתפרסם היום ב-21:30, ואז היא תופיע כאן אוטומטית.
           </p>
         )}
-        {days.map((d) => <DayCard key={d.date} {...d} time={time} selected={selected} showDate={view === "week"} />)}
+        {isWeek ? <WeekGrid days={days} names={names} selected={selected} /> : days.map((d) => <DayCard key={d.date} {...d} time={time} selected={selected} showDate={false} />)}
       </div>
     </Shell>
   );
@@ -91,7 +97,7 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
   const changes = lessons.filter((l) => l.status !== "regular").length;
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-2 !p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-bold">{showDate ? formatDate(date) : "המערכת"}</h2>
         {periods.length > 0 && (
@@ -107,11 +113,10 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
             const here = byPeriod.get(p) ?? [];
             const ext = external.filter((e) => e.period === p);
             return (
-              <li key={p} className="flex gap-4 py-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft font-bold text-primary">{p}</span>
+              <li key={p} className="flex items-center gap-3 py-1.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft font-bold text-primary">{p}</span>
                 <div className="min-w-0 flex-1">
-                  <p dir="ltr" className="text-start text-xs text-muted">{time.get(p)?.starts as string}–{time.get(p)?.ends as string}</p>
-                  <div className="mt-0.5 flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1.5">
                     {here.map((l, i) => (
                       <p key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{l.subject}</span>
@@ -124,8 +129,8 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
                     ))}
                     {ext.map((e, i) => <p key={`e${i}`} className="text-sm text-muted">{e.subject} · מחוץ למערכת (חמד״ע)</p>)}
                   </div>
-                  {here.length > 1 && <p className="mt-1 text-xs text-muted">שיעורים מקבילים. אפשר לבחור את הקבוצה שלכם ב&quot;מגמות והקבצות&quot;.</p>}
                 </div>
+                <span dir="ltr" className="shrink-0 text-xs text-muted">{time.get(p)?.starts as string}–{time.get(p)?.ends as string}</span>
               </li>
             );
           })}
@@ -141,6 +146,38 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
           </ul>
         </div>
       )}
+    </Card>
+  );
+}
+
+function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited<ReturnType<typeof classDay>>)[]; names: string[]; selected: Set<string> }) {
+  const cell = (d: (typeof days)[number], p: number) => {
+    const here = d.lessons.filter((l) => l.status !== "cancelled" && l.period === p);
+    const mine = selected.size ? here.filter((l) => !l.groupId || selected.has(l.groupId)) : here;
+    const list = mine.length ? mine : here;
+    const ext = d.external.filter((e) => e.period === p);
+    const all = [...list.map((l) => ({ t: l.subject, c: l.status !== "regular" })), ...ext.map((e) => ({ t: e.subject, c: false }))];
+    const uniq = all.filter((x, i) => all.findIndex((y) => y.t === x.t) === i);
+    return uniq.length > 2 ? [...uniq.slice(0, 1), { t: `+${uniq.length - 1} מקבילים`, c: false }] : uniq;
+  };
+  const periods = [...new Set(days.flatMap((d) => [...d.lessons.map((l) => l.period), ...d.external.map((e) => e.period)]))].filter((p): p is number => p !== null && p >= 1).sort((a, b) => a - b);
+  return (
+    <Card className="!p-2">
+      <table className="w-full table-fixed border-collapse text-center text-[11px] leading-tight sm:text-sm">
+        <thead><tr><th className="w-6" />{days.map((d, i) => <th key={d.date} className="pb-1 font-bold text-primary">{names[i]}</th>)}</tr></thead>
+        <tbody>
+          {periods.map((p) => (
+            <tr key={p} className="border-t border-line">
+              <th className="py-1 font-bold text-muted">{p}</th>
+              {days.map((d) => (
+                <td key={d.date} className="px-0.5 py-1 align-top">
+                  {cell(d, p).map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Card>
   );
 }
