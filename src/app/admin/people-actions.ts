@@ -76,7 +76,7 @@ export async function adminReportAbsence(formData: FormData) {
   await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and date = ${date} and status = 'active'`;
   await sql`insert into absences (teacher_id, date, period_from, period_to, reason) values (${teacherId}, ${date}, ${from}, ${to}, ${reason})`;
   revalidatePath("/admin/absences");
-  back(`/admin/absences?date=${date}`, "msg", "ההיעדרות נרשמה. אפשר להפעיל חישוב מחדש.");
+  back(`/admin/absences?date=${date}`, "msg", "ההיעדרות נרשמה. השיעורים שלה מופיעים בלוח הבקרה תחת \"דורש טיפול\".");
 }
 
 export async function cancelAbsenceAdmin(formData: FormData) {

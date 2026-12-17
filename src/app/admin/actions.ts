@@ -13,6 +13,9 @@ export async function recompute(formData: FormData) {
   await requireAdmin();
   const date = String(formData.get("date"));
   if (!validDate(date)) redirect("/admin");
+  // Never replace an existing draft or published day: manual edits would be lost.
+  const existing = await sql`select 1 from schedule_versions where date = ${date} and status in ('draft', 'published') limit 1`;
+  if (existing.length) redirect(`/admin?date=${date}`);
   await computeDraft(date);
   revalidatePath("/admin");
   redirect(`/admin?date=${date}&computed=1`);

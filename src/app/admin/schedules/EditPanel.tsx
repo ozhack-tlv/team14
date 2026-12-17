@@ -25,7 +25,14 @@ export async function EditPanel({
     </>
   );
   const period = lesson.period ?? lesson.originalPeriod;
-  const ranking = showSub && date ? await rankSubstitutes(date, lesson.lessonId) : null;
+  const cancelled = lesson.status === "cancelled";
+  const ranking = date && !cancelled ? await rankSubstitutes(date, lesson.lessonId) : null;
+  const top = ranking && !ranking.blocked ? ranking.candidates.find((c) => c.available && c.teacherId !== lesson.teacherId) : undefined;
+  const visibility = versionState === "published" ? "המערכת ליום הזה כבר פורסמה: התלמידים יראו את השינוי מיד." : "השינוי יישמר בטיוטה. התלמידים יראו אותו אחרי הפרסום.";
+  const listHref = `${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}&sub=1`;
+  const cancelForm = (label = "ביטול השיעור") => (
+    <form action={editLessonAction}>{hidden("cancel", "day")}<button className={btnGhost + " !min-h-10 px-4 py-1 text-sm text-danger"}>{label}</button></form>
+  );
   const q = subQuery.trim();
   const pickHref = (teacherId: string) => {
     const u = new URL(back, "http://x");
@@ -58,15 +65,49 @@ export async function EditPanel({
 
       {!weekly && (
         <>
-          <div className="flex flex-wrap gap-2">
-            <Link href={`${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}&sub=1`} className={btn + " px-4 py-2 text-sm"}>שיבוץ מורה מחליף</Link>
-            {lesson.status === "cancelled"
-              ? <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhost + " text-sm"}>החזרת השיעור</button></form>
-              : <form action={editLessonAction}>{hidden("cancel", "day")}<button className={btnGhost + " text-sm text-danger"}>ביטול שיעור</button></form>}
-          </div>
-          {ranking && (
+          {cancelled && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/40 bg-danger-soft p-3 text-sm">
+              <p className="flex-1 font-semibold text-danger">השיעור מופיע כמבוטל.</p>
+              <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhost + " !min-h-10 px-4 py-1 text-sm"}>החזרת השיעור</button></form>
+            </div>
+          )}
+          {ranking && !showSub && (
+            <div role="region" aria-label="הצעת מחליף" className="flex flex-col gap-2 rounded-xl border-2 border-primary bg-primary-soft p-3 text-sm">
+              {ranking.blocked ? (
+                <p className="rounded-lg bg-warn-soft p-2 text-warn">{ranking.blocked}</p>
+              ) : top ? (
+                <>
+                  <p className="text-xs font-semibold text-muted">המחליף המוצע</p>
+                  <p className="text-base font-bold">{top.name}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {top.good.map((g) => <Badge key={g} tone="success">{g}</Badge>)}
+                    {top.bad.map((b) => <Badge key={b} tone="warn">{b}</Badge>)}
+                  </div>
+                  <p className="text-muted">{visibility} {top.name} יקבל/תקבל התראה.</p>
+                </>
+              ) : (
+                <p className="font-semibold">אין כרגע מורה פנוי לשעה הזו.</p>
+              )}
+              <div className="mt-1 flex flex-wrap gap-2">
+                {top && (
+                  <form action={editLessonAction}>{hidden("substitute", "day")}<input type="hidden" name="teacherId" value={top.teacherId} />
+                    <button className={btn + " !min-h-10 px-4 py-1 text-sm"}>אישור {top.name}</button>
+                  </form>
+                )}
+                {!ranking.blocked && <Link href={listHref} className={btnGhost + " !min-h-10 px-4 py-1 text-sm"}>{top ? "מורה אחר" : "כל המורים"}</Link>}
+                {cancelForm(top ? "ביטול השיעור במקום" : "ביטול השיעור")}
+              </div>
+            </div>
+          )}
+          {ranking && showSub && (
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
-              <h3 className="font-bold">בחירת מורה מחליף</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold">מי זמין לשעה {period}</h3>
+                <div className="flex gap-2">
+                  <Link href={`${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}`} className={btnGhost + " !min-h-9 px-3 py-1 text-sm"}>חזרה להצעה</Link>
+                  {cancelForm()}
+                </div>
+              </div>
               {ranking.blocked && <p className="rounded-lg bg-warn-soft p-2 text-sm text-warn">{ranking.blocked}</p>}
               {(() => {
                 const chosen = ranking.candidates.find((c) => c.teacherId === pick && c.available);
@@ -75,7 +116,7 @@ export async function EditPanel({
                   <div role="region" aria-label="אישור שיבוץ" className="rounded-xl border-2 border-primary bg-primary-soft p-3 text-sm">
                     <p className="font-semibold">לשבץ את {chosen.name} ל{lesson.subject}, שעה {period}?</p>
                     <p className="mt-1 text-muted">
-                      {versionState === "published" ? "המערכת ליום הזה כבר פורסמה: התלמידים יראו את השינוי מיד." : "השינוי יישמר בטיוטה. התלמידים יראו אותו אחרי הפרסום."} {chosen.name} יקבל/תקבל התראה.
+                      {visibility} {chosen.name} יקבל/תקבל התראה.
                     </p>
                     <div className="mt-2 flex gap-2">
                       <form action={editLessonAction}>{hidden("substitute", "day")}<input type="hidden" name="teacherId" value={chosen.teacherId} />

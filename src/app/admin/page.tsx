@@ -51,8 +51,10 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
   const rows: ViewRow[] = version ? await versionRows(version.id as number) : [];
   const absentTeachers = new Set((absences as R[]).map((a) => a.teacher_id as string)).size;
 
-  // Lessons of absent teachers that nobody has handled yet (no working version for the day).
-  const affected = !version && absences.length
+  // Lessons of absent teachers that nobody has handled yet: not in the working version,
+  // or still taught there by the absent teacher (an absence reported after the draft was made).
+  const vid = (version?.id as number | undefined) ?? 0;
+  const affected = absences.length
     ? ((await sql`
         select l.id, l.period, s.name as subject, string_agg(distinct c.name, ', ') as classes, (array_agg(c.id))[1] as class_id,
                array_agg(distinct g.division_id) as divisions
@@ -60,9 +62,13 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
           and l.period between a.period_from and a.period_to
         join subjects s on s.id = l.subject_id join lesson_classes lc on lc.lesson_id = l.id
         join classes c on c.id = lc.class_id join grades g on g.id = c.grade_id
-        where a.date = ${date} and a.status = 'active' group by l.id, s.name order by l.period`) as R[])
+        left join daily_lessons d on d.version_id = ${vid} and d.lesson_id = l.id
+        where a.date = ${date} and a.status = 'active'
+          and (d.lesson_id is null or (d.teacher_id = a.teacher_id and d.status <> 'cancelled'))
+        group by l.id, s.name order by l.period`) as R[])
     : [];
 
+  const affectedIds = new Set(affected.map((l) => l.id as string));
   const lessonHref = (lessonId: string, classId: string, sub: boolean) =>
     `/admin/schedules?view=class&mode=day&date=${date}&id=${classId}&edit=${lessonId}${sub ? "&sub=1" : ""}`;
 
@@ -79,6 +85,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
       href: lessonHref(l.id as string, l.class_id as string, true), action: "בחירת מחליף",
     })),
     ...rows.flatMap((r) => {
+      if (affectedIds.has(r.lessonId)) return [];
       const k = classifyRow(r);
       if (!k) return [];
       const p = r.period ?? r.originalPeriod;
@@ -144,10 +151,10 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
         {/* 3. Next action */}
         {(absences.length > 0 || version) && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card p-3">
-            {version?.status !== "published" && (
+            {!version && (
               <form action={recompute}>
                 <input type="hidden" name="date" value={date} />
-                <button className={version ? btnGhost : btn}>{version ? "חישוב הצעות מחדש" : "הצעת פתרונות לשיעורים הפתוחים"}</button>
+                <button className={btn}>הצעת פתרונות לשיעורים הפתוחים</button>
               </form>
             )}
             {version?.status === "draft" && (
