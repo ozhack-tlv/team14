@@ -59,7 +59,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <h1 className="text-2xl font-bold">{cls.name as string}</h1>
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
-          <div className="flex gap-2 text-sm">
+          <div className="flex flex-wrap gap-2 text-sm">
+            <Link href="/student/groups" className={btnGhost + " px-3 py-1.5"}>{selected.size ? `המגמות שלי (${selected.size})` : "בחירת מגמות"}</Link>
             <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={(isEvents ? btn : btnGhost) + " px-3 py-1.5"}>אירועי הערכה</Link>
             <Link href="/student?change=1" className={btnGhost + " px-3 py-1.5"}>החלפת כיתה</Link>
           </div>
