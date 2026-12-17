@@ -4,7 +4,7 @@ import { Empty, Notice, PageHeader, Shell, Skeleton, btnDangerSm, btnGhostSm, bt
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate, isSchoolDay, nextSchoolDay, todayIL } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { targetText } from "@/lib/events";
 import { EVENT_KINDS, eventWhen, type EventKind } from "@/lib/eventKinds";
 import { decideEvent, removeEvent } from "../event-actions";
@@ -49,7 +49,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/event
   const classId = str(sp.class);
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }}>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)}>
       <div className="flex flex-col gap-5">
         <PageHeader title="שיעורים, אירועים ומבחנים" sub="מוסיפים שיעור או אירוע בכל שעה, ומאשרים מבחנים ומטלות שמורים ביקשו." />
         {typeof sp.msg === "string" && <Notice tone="success">{sp.msg}</Notice>}

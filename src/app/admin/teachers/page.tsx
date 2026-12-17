@@ -4,7 +4,7 @@ import { Badge, Card, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/com
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatDate, schoolYear } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { decideVacation, createTeacher, resetTeacherPassword, setSickDays, toggleAdminRole, toggleTeacherActive } from "../people-actions";
 
 export default function TeachersPage({ searchParams }: PageProps<"/admin/teachers">) {
@@ -33,9 +33,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/teach
            (select array_agg(division_id order by division_id) from teacher_divisions d where d.teacher_id = t.id) as divisions,
            (select count(*)::int from lessons l where l.teacher_id = t.id and l.is_active) as lessons
     from teachers t join app_users u on u.teacher_id = t.id
-    where ${q} = '' or t.full_name ilike ${"%" + q + "%"} order by t.active desc, t.full_name`) as Row[];
+    where u.role <> 'admin' and (${q} = '' or t.full_name ilike ${"%" + q + "%"}) order by t.active desc, t.full_name`) as Row[];
   return (
-    <Shell nav={adminNav} who={me.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={me.name} switchTo={teacherSwitch(me)} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h1 className="text-2xl font-bold">ניהול מורים</h1><p className="text-muted">{teachers.length} מורים. מורה לא צריך לפתוח חשבון בעצמו.</p></div>

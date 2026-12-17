@@ -6,7 +6,7 @@ import { PanelFocus } from "@/components/PanelFocus";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { addDays, formatShort, isSchoolDay, nextSchoolDay, weekdayName } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { boardLessons, type BoardLesson } from "@/lib/schedule/board";
 import { classEvents } from "@/lib/events";
 import { EVENT_KINDS, eventWhen } from "@/lib/eventKinds";
@@ -100,7 +100,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
   const pendingCount = all.filter((l) => l.status !== "regular" || l.roomId !== l.originalRoomId).length;
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">

@@ -13,5 +13,9 @@ export const adminNav = [
   { href: "/admin/absences", label: "היעדרויות" },
   { href: "/admin/events", label: "אירועים ומבחנים" },
   { href: "/admin/teachers", label: "מורים" },
+  { href: "/admin/reports", label: "דוחות" },
   { href: "/admin/settings", label: "הגדרות" },
 ];
+
+/** The "my timetable" switch on admin pages, only for admins who also teach. */
+export const teacherSwitch = (u: { adminOnly: boolean }) => (u.adminOnly ? undefined : { href: "/teacher", label: "המערכת האישית שלי" });

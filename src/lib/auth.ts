@@ -10,18 +10,20 @@ const COOKIE = "sf_session";
 const SESSION_DAYS = 14;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export type User = { id: number; teacherId: string; name: string; isAdmin: boolean; mustChangePassword: boolean };
+// adminOnly: a school manager account (app_users.role = 'admin') that does not teach. Its teachers row is
+// inactive, so it never appears in teacher lists or as a substitute; it can only use the admin area.
+export type User = { id: number; teacherId: string; name: string; isAdmin: boolean; adminOnly: boolean; mustChangePassword: boolean };
 
 /** The logged-in user (from the DB-backed session cookie), or null. */
 export const getUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const [r] = await sql`
-    select u.id, u.teacher_id, u.is_admin, u.must_change_password, t.full_name
+    select u.id, u.teacher_id, u.is_admin, u.role, u.must_change_password, t.full_name
     from sessions s join app_users u on u.id = s.user_id join teachers t on t.id = u.teacher_id
-    where s.token_hash = ${sha(token)} and s.expires_at > now() and u.status <> 'disabled' and t.active`;
+    where s.token_hash = ${sha(token)} and s.expires_at > now() and u.status <> 'disabled' and (t.active or u.role = 'admin')`;
   return r
-    ? { id: r.id as number, teacherId: r.teacher_id as string, name: r.full_name as string, isAdmin: r.is_admin as boolean, mustChangePassword: r.must_change_password as boolean }
+    ? { id: r.id as number, teacherId: r.teacher_id as string, name: r.full_name as string, isAdmin: r.is_admin as boolean, adminOnly: r.role === "admin", mustChangePassword: r.must_change_password as boolean }
     : null;
 });
 
@@ -30,6 +32,7 @@ export async function requireTeacher(opts: { allowPasswordChange?: boolean } = {
   const user = await getUser();
   if (!user) redirect("/teacher/login");
   if (user.mustChangePassword && !opts.allowPasswordChange) redirect("/teacher/password");
+  if (user.adminOnly && !opts.allowPasswordChange) redirect("/admin/reports");
   return user;
 }
 
@@ -68,11 +71,11 @@ export async function login(username: string, password: string): Promise<string 
   // Exact name first; otherwise accept the same words in another order ("אפיק פרידברג" = "פרידברג אפיק"),
   // but only when exactly one account matches.
   let [u] = await sql`select u.id, u.password_hash, u.status from app_users u join teachers t on t.id = u.teacher_id
-                      where u.username = ${name} and t.active`;
+                      where u.username = ${name} and (t.active or u.role = 'admin')`;
   if (!u) {
     const words = name.split(" ").sort();
     const found = await sql`select u.id, u.password_hash, u.status from app_users u join teachers t on t.id = u.teacher_id
-      where t.active and array(select w from unnest(string_to_array(u.username, ' ')) w order by w collate "C") = ${words}::text[] limit 2`;
+      where (t.active or u.role = 'admin') and array(select w from unnest(string_to_array(u.username, ' ')) w order by w collate "C") = ${words}::text[] limit 2`;
     if (found.length === 1) u = found[0];
   }
   // always run the hash comparison so timing doesn't reveal whether the user exists

@@ -5,7 +5,7 @@ import { Badge, Card, DivisionBadge, Empty, Notice, Shell, Skeleton, btn, btnDan
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { addDays, dayIndex, formatDate, isSchoolDay, nextSchoolDay, todayIL } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { adminReportAbsence, cancelAbsenceAdmin } from "../people-actions";
 import { recompute } from "../actions";
 
@@ -63,7 +63,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/absen
   const chip = (on: boolean) => `rounded-full px-3 py-1 text-sm font-medium transition-colors ${on ? "bg-primary text-white" : "text-muted hover:bg-primary-soft hover:text-primary-strong"}`;
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h1 className="text-2xl font-bold">היעדרויות</h1><p className="text-sm text-muted">{formatDate(date)}</p></div>

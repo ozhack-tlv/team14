@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Notice, Shell, Skeleton, StateTag, btn, btnGhostSm, btnSm, input, type StateKey } from "@/components/ui";
 import { sql } from "@/lib/db";
 import { formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { requireAdmin } from "@/lib/auth";
 import { versionRows, type ViewRow } from "@/lib/schedule/run";
 import { classifyRow, dayCounts } from "@/lib/schedule/dashboard";
@@ -117,7 +117,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
   ];
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
       <div className="flex flex-col gap-4">
         {/* 1. Which day */}
         <div className="flex flex-wrap items-end justify-between gap-3">

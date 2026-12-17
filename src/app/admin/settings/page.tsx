@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Card, DivisionBadge, Shell, Skeleton, btnGhost, input } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { savePolicy } from "../actions";
 
 export default function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
@@ -20,7 +20,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/setti
   const sp = await searchParams;
   const policies = (await sql`select * from division_policies order by division_id desc`) as Record<string, unknown>[];
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
       <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold">הגדרות בית הספר</h1>

@@ -10,7 +10,7 @@ export async function loginAction(formData: FormData) {
   // keep the typed name (never the password) so only the password needs retyping
   if (error) redirect(`/${area}/login?error=${encodeURIComponent(error)}&u=${encodeURIComponent(username.slice(0, 60))}`);
   const user = await getUser();
-  redirect(area === "admin" && user?.isAdmin ? "/admin" : "/teacher");
+  redirect(user?.adminOnly ? "/admin/reports" : area === "admin" && user?.isAdmin ? "/admin" : "/teacher");
 }
 
 export async function logoutAction() {

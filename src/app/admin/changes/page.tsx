@@ -5,7 +5,7 @@ import { Empty, Shell, Skeleton } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { formatShort, isSchoolDay, nextSchoolDay, weekdayName } from "@/lib/dates";
-import { adminNav } from "@/lib/nav";
+import { adminNav, teacherSwitch } from "@/lib/nav";
 import { versionRows } from "@/lib/schedule/run";
 import { ResultView } from "../ResultView";
 
@@ -30,7 +30,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/chang
   const classDivision = Object.fromEntries(classes.map((c) => [c.id as string, c.division_id as "middle" | "high"]));
   const s = (version?.summary ?? {}) as Record<string, unknown>;
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
       <div className="flex flex-col gap-4">
         <div>
           <Link href={`/admin?date=${date}`} className="text-sm text-primary underline">חזרה ללוח הבקרה</Link>
