@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Card, DivisionBadge, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/components/ui";
+import { Card, DivisionBadge, Empty, Shell, Skeleton, StatStrip, btn, btnGhost, input } from "@/components/ui";
 import { sql } from "@/lib/db";
 import { formatDate, isSchoolDay, nextSchoolDay } from "@/lib/dates";
 import { adminNav } from "@/lib/nav";
@@ -82,23 +82,16 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
             ["/admin/teachers", "ניהול מורים"],
             ["/admin/simulation", "סימולציה"],
           ].map(([href, label]) => (
-            <Link key={href} href={href} className="rounded-xl border border-line bg-card p-4 text-center font-semibold shadow-sm transition hover:border-primary hover:text-primary">{label}</Link>
+            <Link key={href} href={href} className="rounded-xl border border-line bg-card p-4 text-center font-semibold transition hover:border-primary hover:bg-primary-soft hover:text-primary">{label}</Link>
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ["מורים נעדרים", absences.length],
-            ["שיעורים מושפעים", Number(summary.absencesLessons ?? 0)],
-            ["שינויים שבוצעו", Number(summary.moved ?? 0) + Number(summary.substituted ?? 0)],
-            ["בוטלו ללא חלופה", unresolved.length],
-          ].map(([label, n]) => (
-            <Card key={label as string}>
-              <p className="text-3xl font-extrabold text-primary">{n as number}</p>
-              <p className="text-sm text-muted">{label as string}</p>
-            </Card>
-          ))}
-        </div>
+        <StatStrip items={[
+          ["מורים נעדרים", absences.length],
+          ["שיעורים מושפעים", Number(summary.absencesLessons ?? 0)],
+          ["שינויים שבוצעו", Number(summary.moved ?? 0) + Number(summary.substituted ?? 0)],
+          ["בוטלו ללא חלופה", unresolved.length],
+        ]} />
 
         <Card>
           <h2 className="mb-3 text-lg font-bold">היעדרויות ל{formatDate(date)}</h2>

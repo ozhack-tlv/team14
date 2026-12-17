@@ -55,13 +55,13 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const notYetPublished = !isWeek && picked === tomorrow && !days[0].published && nowIL() < "21:30";
 
   const names = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
-  const tab = (on: boolean) => `flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl px-1 text-sm font-semibold ${on ? "bg-primary text-white" : "border border-line bg-card"}`;
+  const tab = (on: boolean) => `flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl px-1 text-sm font-semibold transition ${on ? "bg-card text-primary shadow-sm" : "text-fg/70 hover:text-primary"}`;
   return (
     <Shell who={`כיתה ${cls.name}`}>
       <div className="mx-auto flex max-w-xl flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold">{cls.name as string}</h1>
+            <h1 className="text-3xl font-bold">{cls.name as string}</h1>
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
@@ -89,7 +89,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             </form>
           </details>
         )}
-        <nav aria-label="בחירת יום" className="flex gap-1.5">
+        <nav aria-label="בחירת יום" className="flex gap-1 rounded-2xl bg-line/50 p-1">
           {weekDates.map((d, i) => (
             <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isEvents && d === picked ? "page" : undefined} className={tab(!isWeek && !isEvents && d === picked)}>
               <span>{names[i]}</span>
@@ -144,7 +144,7 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
             const here = byPeriod.get(p) ?? [];
             const ext = external.filter((e) => e.period === p);
             return (
-              <li key={p} className="flex items-center gap-3 py-1.5">
+              <li key={p} className={`flex items-center gap-3 px-2 py-2 ${here.some((l) => l.status !== "regular") ? "border-s-4 border-primary bg-primary-soft" : ""}`}>
                 <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft font-bold text-primary">{p}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-col gap-1.5">
