@@ -112,3 +112,10 @@ export async function decideVacation(formData: FormData) {
   revalidatePath("/admin/teachers");
   back("/admin/teachers", "msg", approve ? "הבקשה אושרה והיעדרות נרשמה." : "הבקשה נדחתה.");
 }
+
+export async function markDeclineHandled(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (Number.isInteger(id)) await sql`update substitution_declines set status = 'handled' where id = ${id}`;
+  revalidatePath("/admin");
+}

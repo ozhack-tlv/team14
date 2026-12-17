@@ -7,6 +7,7 @@ import { formatDate, isSchoolDay, nextSchoolDay } from "@/lib/dates";
 import { adminNav } from "@/lib/nav";
 import { requireAdmin } from "@/lib/auth";
 import { versionRows } from "@/lib/schedule/run";
+import { markDeclineHandled } from "./people-actions";
 import { ResultView } from "./ResultView";
 import { publish, recompute, savePolicy } from "./actions";
 
@@ -35,6 +36,8 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
     sql`select id, status, summary from schedule_versions where date = ${date} and status in ('draft','published') order by id desc limit 1`,
     sql`select c.id, g.division_id from classes c join grades g on g.id = c.grade_id`,
   ]);
+  const declines = (await sql`select x.id, x.teacher_id, x.lesson_id, x.date::text as date, x.period, x.subject, x.class_names, x.reason, x.note, t.full_name as name
+    from substitution_declines x join teachers t on t.id = x.teacher_id where x.status = 'open' order by x.date, x.period`) as R[];
   const version = versions[0] as R | undefined;
   const rows = version ? await versionRows(version.id as number) : [];
   const unresolved = rows.filter((r) => r.status === "cancelled");
@@ -84,6 +87,26 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
             <Link key={href} href={href} className="rounded-xl border border-line bg-card p-4 text-center font-semibold transition hover:border-primary hover:bg-primary-soft hover:text-primary">{label}</Link>
           ))}
         </div>
+
+        {declines.length > 0 && (
+          <Card className="border-2 border-warn/40 bg-warn-soft">
+            <h2 className="mb-2 text-lg font-bold text-warn">מורים שביקשו לבטל מילוי מקום ({declines.length})</h2>
+            <ul className="flex flex-col gap-2">
+              {declines.map((d) => (
+                <li key={d.id as number} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-3">
+                  <p className="min-w-0">
+                    <strong>{d.name as string}</strong> · {formatDate(d.date as string)}, שעה {d.period as number} · {d.subject as string} {d.class_names as string}
+                    <span className="block text-sm text-muted">{d.reason as string}: {d.note as string}</span>
+                  </p>
+                  <span className="flex gap-2">
+                    <Link href={`/admin/schedules?view=teacher&mode=day&date=${d.date}&id=${d.teacher_id}&edit=${d.lesson_id}&sub=1`} className={btn + " min-h-10 px-4 py-1"}>שיבוץ מחליף אחר</Link>
+                    <form action={markDeclineHandled}><input type="hidden" name="id" value={d.id as number} /><button className={btnGhost + " min-h-10 px-4 py-1"}>טופל</button></form>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         <StatStrip items={[
           ["מורים נעדרים", absences.length],

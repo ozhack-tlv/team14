@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Badge, Card, Empty, Shell, Skeleton, btn, btnGhost } from "@/components/ui";
+import { Badge, Card, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/components/ui";
 import { requireTeacher } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
 import { teacherNav } from "@/lib/nav";
-import { cancelAbsence } from "./actions";
+import { DECLINE_REASONS } from "@/lib/substitution";
+import { cancelAbsence, declineSubstitution } from "./actions";
 
 export default function TeacherHome({ searchParams }: PageProps<"/teacher">) {
   return (
@@ -25,6 +26,18 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
   const sp = await searchParams;
   const uid = user.teacherId;
   const date = currentOrNextSchoolDay();
+  const subs = (await sql`
+    select v.date::text as date, v.status as vstatus, dl.lesson_id, dl.period, s.name as subject, ot.full_name as original_teacher,
+           (select string_agg(distinct c.name, ', ') from lesson_classes lc join classes c on c.id = lc.class_id where lc.lesson_id = l.id) as classes,
+           r.name as room,
+           exists (select 1 from substitution_declines x where x.teacher_id = ${uid} and x.lesson_id = dl.lesson_id and x.date = v.date and x.status = 'open') as declined
+    from daily_lessons dl
+    join schedule_versions v on v.id = dl.version_id and v.date >= ${todayIL()}::date
+      and v.id = (select x.id from schedule_versions x where x.date = v.date and x.status in ('published','draft') order by (x.status = 'published') desc, x.id desc limit 1)
+    join lessons l on l.id = dl.lesson_id join subjects s on s.id = l.subject_id
+    left join teachers ot on ot.id = l.teacher_id left join rooms r on r.id = coalesce(dl.room_id, l.room_id)
+    where dl.teacher_id = ${uid} and dl.status = 'substitute' and dl.period is not null
+    order by v.date, dl.period`) as Row[];
   const [divisions, lessons, absences, unread] = await Promise.all([
     sql`select division_id from teacher_divisions where teacher_id = ${uid}`,
     sql`
@@ -63,6 +76,44 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
         {sp.denied && <p className="rounded-xl bg-danger-soft p-4 font-medium text-danger">אין לך הרשאה לאזור ההנהלה.</p>}
         {sp.reported === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">הדיווח התקבל בהצלחה. מערכת השעות תתעדכן באופן אוטומטי.</p>}
         {sp.reported === "late" && <p className="rounded-xl bg-warn-soft p-4 font-medium text-warn">הדיווח התקבל כדיווח מאוחר (אחרי 20:00). ההנהלה תטפל בו בעדכון ממוקד.</p>}
+        {sp.declined === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">ההנהלה קיבלה את ההסבר שלך ותמצא מחליף אחר.</p>}
+        {typeof sp.declineErr === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-4 font-medium text-danger">{sp.declineErr}</p>}
+        {subs.length > 0 && (
+          <section aria-labelledby="subs" className="rounded-2xl border-2 border-warn/40 bg-warn-soft p-4">
+            <h2 id="subs" className="text-lg font-bold text-warn">שובצת למילוי מקום ({subs.length})</h2>
+            <p className="text-sm text-warn/90">השיעורים האלה נוספו למערכת שלך. אם אי אפשר, לחצו על &quot;יש לי בעיה&quot; והסבירו למה.</p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {subs.map((x) => (
+                <li key={`${x.date}${x.lesson_id}`} className="rounded-xl bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p>
+                      <strong>{formatDate(x.date as string)}, שעה {x.period as number}</strong> · {x.subject as string} · {x.classes as string}
+                      {x.room ? <span className="text-muted"> · {x.room as string}</span> : null}
+                      <span className="block text-sm text-muted">במקום {x.original_teacher as string}{x.vstatus === "draft" ? " · טרם פורסם סופית" : ""}</span>
+                    </p>
+                    {x.declined ? <Badge tone="warn">הבקשה שלך אצל ההנהלה</Badge> : null}
+                  </div>
+                  {!x.declined && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-sm font-semibold text-primary">יש לי בעיה</summary>
+                      <form action={declineSubstitution} className="mt-2 flex flex-col gap-2">
+                        <input type="hidden" name="lessonId" value={x.lesson_id as string} />
+                        <input type="hidden" name="date" value={x.date as string} />
+                        <label className="text-sm text-muted">מה הסיבה?
+                          <select name="reason" className={input}>{DECLINE_REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+                        </label>
+                        <label className="text-sm text-muted">הסבר קצר (חובה)
+                          <textarea name="note" required minLength={3} maxLength={400} rows={2} className={input} />
+                        </label>
+                        <button className={btn + " w-fit"}>שליחה להנהלה</button>
+                      </form>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {(unread[0].n as number) > 0 && (
           <Link href="/teacher/notifications" className="rounded-xl bg-primary-soft p-4 font-medium text-primary">יש לך {unread[0].n as number} עדכונים חדשים ←</Link>
         )}

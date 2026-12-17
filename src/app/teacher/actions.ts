@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { addDays, currentOrNextSchoolDay, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
 import { requireTeacher } from "@/lib/auth";
+import { DECLINE_REASONS } from "@/lib/substitution";
 
 const REASONS = ["sick", "child_sick", "reserve", "other"] as const;
 
@@ -97,4 +98,32 @@ export async function cancelVacation(formData: FormData) {
     returning date::text as date`;
   if (r) await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and date = ${r.date} and reason = 'vacation' and status = 'active'`;
   revalidatePath("/teacher/vacation");
+}
+
+
+// The teacher cannot take a substitution: the admin is told why and picks someone else.
+export async function declineSubstitution(formData: FormData) {
+  const { teacherId, name } = await requireTeacher();
+  const lessonId = String(formData.get("lessonId") ?? "");
+  const date = String(formData.get("date") ?? "");
+  const reason = String(formData.get("reason") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 400);
+  const go = (q: string) => redirect(`/teacher?${q}`);
+  if (!/^les_[a-z0-9]+$/.test(lessonId) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !DECLINE_REASONS.includes(reason)) go("declineErr=" + encodeURIComponent("הפרטים לא תקינים."));
+  if (note.length < 3) go("declineErr=" + encodeURIComponent("צריך להסביר למה אי אפשר, כדי שההנהלה תוכל למצוא מחליף אחר."));
+  const [row] = await sql`
+    select dl.period, s.name as subject, (select string_agg(distinct c.name, ', ') from lesson_classes lc join classes c on c.id = lc.class_id where lc.lesson_id = l.id) as classes
+    from daily_lessons dl join schedule_versions v on v.id = dl.version_id and v.date = ${date}::date and v.status in ('published','draft')
+    join lessons l on l.id = dl.lesson_id join subjects s on s.id = l.subject_id
+    where dl.lesson_id = ${lessonId} and dl.teacher_id = ${teacherId} and dl.status = 'substitute' and dl.period is not null limit 1`;
+  if (!row) go("declineErr=" + encodeURIComponent("מילוי המקום הזה כבר לא משויך אליך."));
+  await sql`insert into substitution_declines (teacher_id, lesson_id, date, period, subject, class_names, reason, note)
+            values (${teacherId}, ${lessonId}, ${date}, ${row.period}, ${row.subject}, ${row.classes ?? ""}, ${reason}, ${note})
+            on conflict do nothing`;
+  await sql`insert into notifications (teacher_id, title, body)
+            select teacher_id, ${"מורה לא יכול/ה למלא מקום: " + name}, ${`${row.subject} ${row.classes ?? ""}, שעה ${row.period}, ${date.split("-").reverse().join(".")}. סיבה: ${reason}. ${note}`}
+            from app_users where is_admin and status = 'active'`;
+  revalidatePath("/teacher");
+  revalidatePath("/admin");
+  go("declined=1");
 }
