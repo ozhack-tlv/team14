@@ -32,12 +32,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/wee
     <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined} wide>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="text-3xl font-bold">המערכת השבועית שלי</h1>
+          <h1 className="text-2xl font-bold">המערכת השבועית שלי</h1>
           <p className="text-muted">המערכת הקבועה. שינויים חד-פעמיים מופיעים בדף הבית. לשינוי קבוע שולחים בקשה להנהלה, והיא מאשרת ומעדכנת.</p>
         </div>
         {sp.requested && <p role="status" className="rounded-xl bg-success-soft p-3 text-success">הבקשה נשלחה להנהלה. תקבלו עדכון כשהיא תטופל.</p>}
         {typeof sp.reqErr === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">{sp.reqErr}</p>}
-        <details className="rounded-2xl border border-line bg-card">
+        <details className="rounded-xl border border-line bg-card">
           <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold text-primary">בקשת שינוי קבוע במערכת</summary>
           <form action={requestTimetableChange} className="grid gap-2 border-t border-line p-4 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
             <label className="text-sm text-muted">יום

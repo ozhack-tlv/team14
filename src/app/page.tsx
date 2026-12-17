@@ -17,10 +17,10 @@ export default function Home() {
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         {entries.map((e) => (
-          <Link key={e.href} href={e.href} className="group flex flex-col gap-3 rounded-2xl border border-line bg-card p-6 shadow-sm transition hover:border-primary hover:shadow-md">
-            <h2 className="text-xl font-bold">{e.title}</h2>
+          <Link key={e.href} href={e.href} className="group flex flex-col gap-2 rounded-xl border border-line bg-card p-5 transition-colors hover:border-primary">
+            <h2 className="text-lg font-bold">{e.title}</h2>
             <p className="flex-1 text-sm text-muted">{e.text}</p>
-            <span className="font-semibold text-primary">{e.cta} ←</span>
+            <span className="font-semibold text-primary underline-offset-4 group-hover:underline">{e.cta}</span>
           </Link>
         ))}
       </div>

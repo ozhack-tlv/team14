@@ -38,7 +38,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/teach
     <Shell nav={adminNav} who={me.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h1 className="text-3xl font-bold">ניהול מורים</h1><p className="text-muted">{teachers.length} מורים. מורה לא צריך לפתוח חשבון בעצמו.</p></div>
+          <div><h1 className="text-2xl font-bold">ניהול מורים</h1><p className="text-muted">{teachers.length} מורים. מורה לא צריך לפתוח חשבון בעצמו.</p></div>
           <form className="flex gap-2"><input name="q" aria-label="חיפוש מורה לפי שם" defaultValue={q} placeholder="חיפוש מורה" className={input + " py-1.5"} /><button className={btnGhost + " py-1.5"}>חיפוש</button></form>
         </div>
         {typeof sp.msg === "string" && <p className="rounded-xl bg-success-soft p-3 font-medium text-success">{sp.msg}</p>}
@@ -61,44 +61,50 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/teach
           </Card>
         )}
 
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">הוספת מורה</h2>
+        <details className="rounded-xl border border-line bg-card">
+          <summary className="disclose px-4 py-3 font-semibold">הוספת מורה</summary>
+          <div className="border-t border-line p-4">
           <form action={createTeacher} className="flex flex-wrap items-end gap-3">
-            <label className="text-sm text-muted">שם מלא<input name="name" required className={input} /></label>
+            <label className="flex flex-col gap-1 text-sm text-muted">שם מלא<input name="name" required className={input} /></label>
             <fieldset className="flex gap-3 pb-2 text-sm">
-              <label className="flex items-center gap-1"><input type="checkbox" name="division" value="middle" /> חטיבת ביניים</label>
-              <label className="flex items-center gap-1"><input type="checkbox" name="division" value="high" /> חטיבה עליונה</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" name="division" value="middle" className="size-4 accent-[var(--color-primary)]" /> חטיבת ביניים</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" name="division" value="high" className="size-4 accent-[var(--color-primary)]" /> חטיבה עליונה</label>
             </fieldset>
             <button className={btn}>יצירת חשבון</button>
           </form>
           <p className="mt-2 text-xs text-muted">הסיסמה הראשונית: admin ואחריו שם המשתמש ללא רווחים. המורה יתבקש לבחור סיסמה חדשה בכניסה הראשונה.</p>
-        </Card>
+          </div>
+        </details>
 
         {teachers.length === 0 ? <Empty>לא נמצאו מורים.</Empty> : (
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead><tr className="bg-bg text-start text-muted"><th className="p-3 text-start">שם</th><th className="p-3 text-start">חטיבה</th><th className="p-3 text-start">ימי מחלה (נוצלו / מותר)</th><th className="p-3 text-start">ימי בחירה</th><th className="p-3 text-start">חשבון</th><th className="p-3" /></tr></thead>
+          <Card className="relative overflow-x-auto !p-0">
+            <table className="w-full min-w-[760px] text-sm">
+              <caption className="sr-only">רשימת המורים</caption>
+              <thead><tr className="bg-bg text-xs text-muted"><th scope="col" className="px-3 py-2 text-start font-semibold">שם</th><th scope="col" className="px-3 py-2 text-start font-semibold">חטיבה</th><th scope="col" className="px-3 py-2 text-start font-semibold">ימי מחלה (נוצלו / מותר)</th><th scope="col" className="px-3 py-2 text-start font-semibold">ימי בחירה</th><th scope="col" className="px-3 py-2 text-start font-semibold">חשבון</th><th scope="col" className="px-3 py-2"><span className="sr-only">פעולות</span></th></tr></thead>
               <tbody>
                 {teachers.map((t) => (
                   <tr key={t.id as string} className={`border-t border-line ${t.active ? "" : "opacity-50"}`}>
-                    <td className="p-3 font-medium">{t.full_name as string} {t.is_admin === true && <Badge tone="primary">הנהלה</Badge>}</td>
-                    <td className="p-3">{(Array.isArray(t.divisions) ? (t.divisions as string[]) : []).map((d) => d === "middle" ? "ביניים" : "עליונה").join(" + ")}</td>
-                    <td className="p-3">
+                    <td className="px-3 py-2 font-medium">{t.full_name as string} {t.is_admin === true && <Badge tone="primary">הנהלה</Badge>}</td>
+                    <td className="px-3 py-2">{(Array.isArray(t.divisions) ? (t.divisions as string[]) : []).map((d) => d === "middle" ? "ביניים" : "עליונה").join(" + ")}</td>
+                    <td className="px-3 py-2">
                       <form action={setSickDays} className="flex items-center gap-1.5">
                         <input type="hidden" name="teacherId" value={t.id as string} />
                         <span className={(t.sick_used as number) > (t.sick_allowed as number) ? "font-bold text-danger" : ""}>{t.sick_used as number}</span> /
                         <input name="days" type="number" min={0} max={365} step={0.5} defaultValue={t.sick_allowed as number} aria-label={`ימי מחלה מותרים ל${t.full_name as string}`} className={input + " !min-h-9 !w-20 !py-1"} />
-                        <button className={btnGhost + " px-3 py-1 text-xs"} aria-label={`שמירת ימי מחלה ל${t.full_name as string}`}>שמירה</button>
+                        <button className={btnGhost + " !min-h-9 !px-3 !py-1 text-xs"} aria-label={`שמירת ימי מחלה ל${t.full_name as string}`}>שמירה</button>
                       </form>
                     </td>
-                    <td className="p-3">{t.vac_used as number} / 2</td>
-                    <td className="p-3">{!t.active ? <Badge tone="danger">מושבת</Badge> : t.must_change_password ? <Badge tone="warn">טרם נכנס/ה</Badge> : <Badge tone="success">פעיל</Badge>}</td>
-                    <td className="p-3">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        <form action={resetTeacherPassword}><input type="hidden" name="teacherId" value={t.id as string} /><button className={btnGhost + " px-3 py-1 text-xs"}>איפוס סיסמה</button></form>
-                        <form action={toggleAdminRole}><input type="hidden" name="teacherId" value={t.id as string} /><button className={btnGhost + " px-3 py-1 text-xs"}>{t.is_admin ? "הסרת הרשאת ניהול" : "מתן הרשאת ניהול"}</button></form>
-                        <form action={toggleTeacherActive}><input type="hidden" name="teacherId" value={t.id as string} /><button className={btnGhost + " px-3 py-1 text-xs"}>{t.active ? "השבתה" : "הפעלה"}</button></form>
-                      </div>
+                    <td className="px-3 py-2">{t.vac_used as number} / 2</td>
+                    <td className="px-3 py-2">{!t.active ? <Badge tone="danger">מושבת</Badge> : t.must_change_password ? <Badge tone="warn">טרם נכנס/ה</Badge> : <Badge tone="success">פעיל</Badge>}</td>
+                    <td className="px-3 py-2">
+                      <details className="relative">
+                        <summary className="list-none rounded-md px-2 py-1 text-sm font-medium text-primary hover:bg-primary-soft [&::-webkit-details-marker]:hidden" aria-label={`פעולות עבור ${t.full_name as string}`}>פעולות</summary>
+                        <div className="enter absolute end-0 z-10 mt-1 flex w-48 flex-col rounded-lg border border-line bg-card p-1 shadow-[0_6px_20px_-8px_rgb(41_37_45/0.25)]">
+                          <form action={resetTeacherPassword}><input type="hidden" name="teacherId" value={t.id as string} /><button className="w-full rounded-md px-3 py-2 text-start text-sm hover:bg-bg">איפוס סיסמה</button></form>
+                          <form action={toggleAdminRole}><input type="hidden" name="teacherId" value={t.id as string} /><button className="w-full rounded-md px-3 py-2 text-start text-sm hover:bg-bg">{t.is_admin ? "הסרת הרשאת ניהול" : "מתן הרשאת ניהול"}</button></form>
+                          <form action={toggleTeacherActive}><input type="hidden" name="teacherId" value={t.id as string} /><button className={`w-full rounded-md px-3 py-2 text-start text-sm hover:bg-bg ${t.active ? "text-danger" : ""}`}>{t.active ? "השבתת החשבון" : "הפעלת החשבון"}</button></form>
+                        </div>
+                      </details>
                     </td>
                   </tr>
                 ))}

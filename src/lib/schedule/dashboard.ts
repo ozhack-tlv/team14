@@ -9,8 +9,13 @@ import type { ViewRow } from "./run";
  */
 export type RowKind = { open: boolean; problem: string } | null;
 
-export function classifyRow(r: Pick<ViewRow, "status" | "teacher" | "originalPeriod" | "period" | "roomChanged">): RowKind {
-  if (r.status === "cancelled") return { open: true, problem: "בוטל, אין מחליף" };
+/** Manual edits are saved with this explanation prefix (see edit.ts). */
+export const MANUAL_PREFIX = "שינוי ידני";
+
+export function classifyRow(r: Pick<ViewRow, "status" | "teacher" | "originalPeriod" | "period" | "roomChanged"> & { explanation?: string }): RowKind {
+  // A cancellation the admin chose is a decision, not an open problem.
+  if (r.status === "cancelled")
+    return r.explanation?.startsWith(MANUAL_PREFIX) ? { open: false, problem: "בוטל בהחלטת ההנהלה" } : { open: true, problem: "בוטל, אין מחליף" };
   if (r.status === "substitute") return { open: false, problem: `מילוי מקום: ${r.teacher ?? ""}` };
   if (r.status === "moved") return { open: false, problem: `הועבר משעה ${r.originalPeriod} לשעה ${r.period}` };
   if (r.roomChanged) return { open: false, problem: "שינוי חדר" };

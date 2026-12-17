@@ -13,6 +13,9 @@ describe("dashboard counters", () => {
     expect(classifyRow(row("regular", true))?.problem).toBe("שינוי חדר");
     expect(dayCounts({ rows: [row("regular", true)], affected: 0, declines: 0, versionStatus: "draft" }).handled).toBe(1);
   });
+  it("a cancellation the admin chose is handled, not open", () => {
+    expect(classifyRow({ ...row("cancelled"), explanation: "שינוי ידני על ידי ההנהלה: השיעור בוטל." })).toEqual({ open: false, problem: "בוטל בהחלטת ההנהלה" });
+  });
   it("cancelled lessons, unhandled absences and declines are open", () => {
     const c = dayCounts({ rows: [row("cancelled"), row("moved")], affected: 2, declines: 1, versionStatus: "draft" });
     expect(c).toEqual({ open: 4, handled: 1, pending: 2 });

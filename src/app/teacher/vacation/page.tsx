@@ -32,7 +32,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/vac
     <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <div className="mx-auto flex max-w-xl flex-col gap-5">
         <div>
-          <h1 className="text-3xl font-bold">ימי בחירה</h1>
+          <h1 className="text-2xl font-bold">ימי בחירה</h1>
           <p className="text-muted">לכל מורה יש שני ימי בחירה בשנה. צריך לבקש לפחות שבוע מראש, והבקשה מאושרת על ידי ההנהלה.</p>
         </div>
         {typeof sp.msg === "string" && <p className="rounded-xl bg-success-soft p-3 font-medium text-success">{sp.msg}</p>}

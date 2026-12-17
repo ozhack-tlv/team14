@@ -15,14 +15,18 @@ export async function reportAbsence(formData: FormData) {
   const uid = user.teacherId;
   const when = String(formData.get("when"));
   const reason = String(formData.get("reason"));
-  if (!REASONS.includes(reason as (typeof REASONS)[number])) redirect("/teacher/absence?error=reason");
+  // On an error, send the choices back so the form keeps them (the private note is not put in the URL).
+  const keep = new URLSearchParams();
+  for (const k of ["when", "date", "days", "hours", "from", "to", "reason", "open"]) { const v = formData.get(k); if (typeof v === "string" && v) keep.set(k, v.slice(0, 20)); }
+  const fail = (code: string): never => redirect(`/teacher/absence?error=${code}&${keep.toString()}`);
+  if (!REASONS.includes(reason as (typeof REASONS)[number])) fail("reason");
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
 
-  if (reason === "other" && (note ?? "").length < 2) redirect("/teacher/absence?error=note");
+  if (reason === "other" && (note ?? "").length < 2) fail("note");
   const start = when === "today" ? currentOrNextSchoolDay() : when === "tomorrow" ? nextSchoolDay() : String(formData.get("date") ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(start))) redirect("/teacher/absence?error=date");
-  if (start < todayIL()) redirect("/teacher/absence?error=past");
-  if (!isSchoolDay(start)) redirect("/teacher/absence?error=noschool");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(start))) fail("date");
+  if (start < todayIL()) fail("past");
+  if (!isSchoolDay(start)) fail("noschool");
   const days = Math.min(30, Math.max(1, Number(formData.get("days") ?? 1) || 1));
   const openEnded = reason === "reserve" && formData.get("open") === "on";
   const count = openEnded ? 10 : days; // open-ended: active for the next 10 school days, renew when needed
@@ -30,7 +34,7 @@ export async function reportAbsence(formData: FormData) {
   let from = 0, to = 10;
   if (formData.get("hours") === "range") {
     from = Number(formData.get("from")); to = Number(formData.get("to"));
-    if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= 10 && from <= to)) redirect("/teacher/absence?error=hours");
+    if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= 10 && from <= to)) fail("hours");
   }
 
   const dates: string[] = [];

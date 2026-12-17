@@ -23,7 +23,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/setti
     <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
       <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">הגדרות בית הספר</h1>
+          <h1 className="text-2xl font-bold">הגדרות בית הספר</h1>
           <p className="text-muted">הכללים שהחישוב משתמש בהם כשמורה נעדר/ת. לכל חטיבה כללים משלה.</p>
         </div>
         {sp.saved && <p role="status" className="rounded-xl bg-success-soft p-3 text-success">ההגדרות נשמרו. הן יחולו בחישוב הבא.</p>}

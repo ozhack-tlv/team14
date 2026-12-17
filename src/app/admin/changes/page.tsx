@@ -34,7 +34,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/chang
       <div className="flex flex-col gap-4">
         <div>
           <Link href={`/admin?date=${date}`} className="text-sm text-primary underline">חזרה ללוח הבקרה</Link>
-          <h1 className="text-2xl font-bold sm:text-3xl">פירוט השינויים · {weekdayName(date)} {formatShort(date)}</h1>
+          <h1 className="text-2xl font-bold">פירוט השינויים, {weekdayName(date)} {formatShort(date)}</h1>
           <p className="text-muted">{version ? (version.status === "published" ? "המערכת שפורסמה." : "טיוטה, עוד לא פורסמה לתלמידים.") : "אין עדיין שינויים ליום הזה."} לכל כיתה שהשתנתה: לפני ואחרי.</p>
         </div>
         {!version ? <Empty>אין שינויים ליום הזה.</Empty> : <ResultView rows={rows} classDivision={classDivision} />}

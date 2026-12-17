@@ -5,8 +5,10 @@ import { endSession, getUser, login, setPassword } from "@/lib/auth";
 
 export async function loginAction(formData: FormData) {
   const area = formData.get("area") === "admin" ? "admin" : "teacher";
-  const error = await login(String(formData.get("username") ?? ""), String(formData.get("password") ?? ""));
-  if (error) redirect(`/${area}/login?error=${encodeURIComponent(error)}`);
+  const username = String(formData.get("username") ?? "");
+  const error = await login(username, String(formData.get("password") ?? ""));
+  // keep the typed name (never the password) so only the password needs retyping
+  if (error) redirect(`/${area}/login?error=${encodeURIComponent(error)}&u=${encodeURIComponent(username.slice(0, 60))}`);
   const user = await getUser();
   redirect(area === "admin" && user?.isAdmin ? "/admin" : "/teacher");
 }

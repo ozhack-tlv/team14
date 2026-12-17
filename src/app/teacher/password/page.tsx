@@ -21,7 +21,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/pas
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12">
       <div className="flex flex-col items-center gap-2 text-center">
         <LogoMark size={48} />
-        <h1 className="text-3xl font-bold">בחירת סיסמה</h1>
+        <h1 className="text-2xl font-bold">בחירת סיסמה</h1>
         <p className="text-muted">שלום {user.name}. {user.mustChangePassword ? "זו הכניסה הראשונה שלכם, בחרו סיסמה אישית." : "בחרו סיסמה חדשה."}</p>
       </div>
       <Card>

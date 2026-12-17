@@ -25,7 +25,7 @@ async function Content() {
     <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <div className="flex flex-col gap-5">
         <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold">עדכונים</h1>
+          <h1 className="text-2xl font-bold">עדכונים</h1>
           {items.some((i) => !i.read_at) && <form action={markNotificationsRead}><button className={btnGhost}>סימון הכול כנקרא</button></form>}
         </div>
         {items.length === 0 ? <Empty>אין עדכונים.</Empty> : (

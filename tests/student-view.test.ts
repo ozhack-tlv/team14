@@ -15,7 +15,7 @@ describe("student day view", () => {
     expect(day).toHaveLength(1);
     expect(day[0].period).toBe(2);
     expect(day[0].items[0].cancelled).toBe(true);
-    expect(changeLabel(day[0].items[0], 2)?.text).toBe("בוטל");
+    expect(changeLabel(day[0].items[0], 2)?.text).toBe("מבוטל");
   });
   it("cancelling group A does not affect a student in group B", () => {
     const day = studentDay([{ ...groupA, period: null, status: "cancelled" }, groupB], new Set(["gB"]));
@@ -36,11 +36,11 @@ describe("student day view", () => {
   });
   it("teacher change and room change are labelled", () => {
     expect(changeLabel({ ...L({ status: "substitute" }), cancelled: false }, 1)?.text).toBe("מילוי מקום");
-    expect(changeLabel({ ...L({ roomChanged: true }), cancelled: false }, 1)?.text).toBe("שינוי חדר");
+    expect(changeLabel({ ...L({ roomChanged: true }), cancelled: false }, 1)?.text).toBe("חדר אחר");
   });
   it("substitute + moved + room change shows all three", () => {
     const item = { ...L({ period: 2, originalPeriod: 1, status: "substitute", roomChanged: true }), cancelled: false };
-    expect(changeLabels(item, 2).map((l) => l.text)).toEqual(["מילוי מקום", "נדחה משעה 1", "שינוי חדר"]);
+    expect(changeLabels(item, 2).map((l) => l.text)).toEqual(["מילוי מקום", "נדחה משעה 1", "חדר אחר"]);
   });
   it("start/end summary ignores cancelled lessons", () => {
     const day = studentDay([L({ period: null, originalPeriod: 1, status: "cancelled" }), L({ period: 2, originalPeriod: 2 }), L({ period: 6, originalPeriod: 6 })], new Set());

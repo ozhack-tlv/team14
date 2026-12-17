@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Badge, Card, btn, btnGhost, input } from "@/components/ui";
+import { Badge, StateTag, btnDangerSm, btnGhostSm, btnSm, input } from "@/components/ui";
 import { rankSubstitutes, type BoardLesson } from "@/lib/schedule/board";
 import { editLessonAction } from "../actions";
 
 type Opt = { id: string; name: string };
-const STATUS_LABEL = { regular: "רגיל", moved: "הועבר", cancelled: "בוטל", substitute: "מילוי מקום" } as const;
+const STATE = { regular: "regular", moved: "moved", cancelled: "cancelled", substitute: "substitute" } as const;
 
 /** The lesson edit panel: one lesson at a time, with one-day vs permanent scope. */
 export async function EditPanel({
@@ -26,12 +26,12 @@ export async function EditPanel({
   );
   const period = lesson.period ?? lesson.originalPeriod;
   const cancelled = lesson.status === "cancelled";
-  const ranking = date && !cancelled ? await rankSubstitutes(date, lesson.lessonId) : null;
+  const ranking = date ? await rankSubstitutes(date, lesson.lessonId) : null;
   const top = ranking && !ranking.blocked ? ranking.candidates.find((c) => c.available && c.teacherId !== lesson.teacherId) : undefined;
   const visibility = versionState === "published" ? "המערכת ליום הזה כבר פורסמה: התלמידים יראו את השינוי מיד." : "השינוי יישמר בטיוטה. התלמידים יראו אותו אחרי הפרסום.";
   const listHref = `${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}&sub=1`;
   const cancelForm = (label = "ביטול השיעור") => (
-    <form action={editLessonAction}>{hidden("cancel", "day")}<button className={btnGhost + " !min-h-10 px-4 py-1 text-sm text-danger"}>{label}</button></form>
+    <form action={editLessonAction}>{hidden("cancel", "day")}<button className={btnDangerSm}><span aria-hidden>✕</span>{label}</button></form>
   );
   const q = subQuery.trim();
   const pickHref = (teacherId: string) => {
@@ -47,37 +47,48 @@ export async function EditPanel({
     .slice(0, 14);
 
   return (
-    <Card className="flex flex-col gap-4 lg:sticky lg:top-24">
+    <aside aria-labelledby="panel-h" className="enter flex flex-col gap-3 rounded-xl border border-line bg-card p-4">
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold">{lesson.subject}</h2>
+        <div className="min-w-0">
+          <h2 id="panel-h" className="text-lg font-bold outline-none">{lesson.subject}</h2>
           <p className="text-sm text-muted">{lesson.classNames.slice(0, 4).join(", ")}{lesson.classNames.length > 4 ? ` ועוד ${lesson.classNames.length - 4}` : ""}</p>
         </div>
-        <Link href={closeHref} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-bg hover:text-fg" aria-label="סגירת חלונית העריכה">✕</Link>
+        <Link href={closeHref} scroll={false} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-fg" aria-label="סגירת החלונית (Esc)">✕</Link>
       </div>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-        <dt className="text-muted">שעה</dt><dd>{period} <span dir="ltr" className="text-muted">({times.get(period)})</span></dd>
+      <dl className="grid grid-cols-[4rem_1fr] gap-x-3 gap-y-1 border-y border-line py-2 text-sm">
+        <dt className="text-muted">שעה</dt><dd>{period} <span dir="ltr" className="tnum text-muted">{times.get(period)}</span></dd>
         <dt className="text-muted">מורה</dt><dd>{lesson.teacher ?? "—"}{lesson.originalTeacher && lesson.teacherId !== lesson.originalTeacherId && <span className="block text-xs text-muted">במקום {lesson.originalTeacher}</span>}</dd>
         <dt className="text-muted">חדר</dt><dd>{lesson.room ?? "—"}</dd>
-        <dt className="text-muted">סטטוס</dt><dd><Badge tone={lesson.status === "cancelled" ? "danger" : lesson.status === "regular" ? "neutral" : "primary"}>{STATUS_LABEL[lesson.status]}</Badge>{lesson.locked && " 🔒 נעול"}</dd>
+        <dt className="text-muted">מצב</dt><dd className="flex flex-wrap gap-1"><StateTag state={STATE[lesson.status]} />{lesson.locked && <Badge>🔒 נעול</Badge>}</dd>
       </dl>
-      <p className="rounded-lg bg-bg p-2 text-xs text-muted">{weekly ? "מצב שבועי: כל שינוי כאן הוא קבוע במערכת השבועית." : "שינוי חד-פעמי ליום הזה. אפשר לבחור גם \"קבוע\" בשינוי מורה, חדר או שעה."}</p>
+      <p className="text-xs text-muted">{weekly ? "מצב שבועי: כל שינוי כאן קבוע במערכת השבועית." : "שינוי חד-פעמי ליום הזה. בשינוי מורה, חדר או שעה אפשר לבחור גם \"קבוע\"."}</p>
 
       {!weekly && (
         <>
           {cancelled && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/40 bg-danger-soft p-3 text-sm">
-              <p className="flex-1 font-semibold text-danger">השיעור מופיע כמבוטל.</p>
-              <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhost + " !min-h-10 px-4 py-1 text-sm"}>החזרת השיעור</button></form>
+            <div className="hatch flex flex-wrap items-center gap-2 rounded-lg border border-danger/30 p-3 text-sm">
+              <p className="flex-1 font-semibold text-danger"><span aria-hidden>✕ </span>השיעור מופיע כמבוטל{versionState === "published" ? " אצל התלמידים" : " בטיוטה"}.</p>
+              <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhostSm}>החזרת השיעור</button></form>
             </div>
           )}
-          {ranking && !showSub && (
-            <div role="region" aria-label="הצעת מחליף" className="flex flex-col gap-2 rounded-xl border-2 border-primary bg-primary-soft p-3 text-sm">
+          {ranking && !showSub && lesson.status === "substitute" && (
+            <div role="region" aria-label="מחליף משובץ" className="flex flex-col gap-2 rounded-lg border border-line bg-bg p-3 text-sm">
+              <p><span className="font-semibold">⇄ מילוי מקום:</span> {lesson.teacher} {lesson.originalTeacher && <span className="text-muted">במקום {lesson.originalTeacher}</span>}</p>
+              <p className="text-xs text-muted">{versionState === "published" ? "התלמידים רואים את השינוי." : "שמור בטיוטה. התלמידים יראו אותו אחרי הפרסום."}</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href={listHref} scroll={false} className={btnGhostSm}>החלפה במורה אחר</Link>
+                <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhostSm}>החזרה למורה המקורי</button></form>
+                {cancelForm()}
+              </div>
+            </div>
+          )}
+          {ranking && !showSub && lesson.status !== "substitute" && (
+            <div role="region" aria-label="הצעת מחליף" className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary-soft/60 p-3 text-sm">
               {ranking.blocked ? (
                 <p className="rounded-lg bg-warn-soft p-2 text-warn">{ranking.blocked}</p>
               ) : top ? (
                 <>
-                  <p className="text-xs font-semibold text-muted">המחליף המוצע</p>
+                  <p className="text-xs font-semibold text-muted">{cancelled ? "אפשר להחזיר את השיעור עם מחליף" : "המחליף המוצע"}</p>
                   <p className="text-base font-bold">{top.name}</p>
                   <div className="flex flex-wrap gap-1">
                     {top.good.map((g) => <Badge key={g} tone="success">{g}</Badge>)}
@@ -91,20 +102,20 @@ export async function EditPanel({
               <div className="mt-1 flex flex-wrap gap-2">
                 {top && (
                   <form action={editLessonAction}>{hidden("substitute", "day")}<input type="hidden" name="teacherId" value={top.teacherId} />
-                    <button className={btn + " !min-h-10 px-4 py-1 text-sm"}>אישור {top.name}</button>
+                    <button className={btnSm}>אישור {top.name}</button>
                   </form>
                 )}
-                {!ranking.blocked && <Link href={listHref} className={btnGhost + " !min-h-10 px-4 py-1 text-sm"}>{top ? "מורה אחר" : "כל המורים"}</Link>}
-                {cancelForm(top ? "ביטול השיעור במקום" : "ביטול השיעור")}
+                {!ranking.blocked && <Link href={listHref} scroll={false} className={btnGhostSm}>{top ? "מורה אחר" : "כל המורים"}</Link>}
+                {!cancelled && cancelForm(top ? "ביטול השיעור במקום" : "ביטול השיעור")}
               </div>
             </div>
           )}
           {ranking && showSub && (
-            <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold">מי זמין לשעה {period}</h3>
                 <div className="flex gap-2">
-                  <Link href={`${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}`} className={btnGhost + " !min-h-9 px-3 py-1 text-sm"}>חזרה להצעה</Link>
+                  <Link href={`${closeHref.split("&edit=")[0]}&edit=${lesson.lessonId}`} scroll={false} className={btnGhostSm}>חזרה להצעה</Link>
                   {cancelForm()}
                 </div>
               </div>
@@ -113,16 +124,16 @@ export async function EditPanel({
                 const chosen = ranking.candidates.find((c) => c.teacherId === pick && c.available);
                 if (!chosen || ranking.blocked) return null;
                 return (
-                  <div role="region" aria-label="אישור שיבוץ" className="rounded-xl border-2 border-primary bg-primary-soft p-3 text-sm">
+                  <div role="region" aria-label="אישור שיבוץ" className="enter rounded-lg border border-primary bg-primary-soft p-3 text-sm">
                     <p className="font-semibold">לשבץ את {chosen.name} ל{lesson.subject}, שעה {period}?</p>
                     <p className="mt-1 text-muted">
                       {visibility} {chosen.name} יקבל/תקבל התראה.
                     </p>
                     <div className="mt-2 flex gap-2">
                       <form action={editLessonAction}>{hidden("substitute", "day")}<input type="hidden" name="teacherId" value={chosen.teacherId} />
-                        <button className={btn + " !min-h-10 px-4 py-1 text-sm"}>אישור השיבוץ</button>
+                        <button className={btnSm}>אישור השיבוץ</button>
                       </form>
-                      <Link href={pickHref("")} className={btnGhost + " !min-h-10 px-4 py-1 text-sm"}>ביטול</Link>
+                      <Link href={pickHref("")} scroll={false} className={btnGhostSm}>לא עכשיו</Link>
                     </div>
                   </div>
                 );
@@ -132,63 +143,63 @@ export async function EditPanel({
                 {[...new URL(back, "http://x").searchParams.entries()].filter(([k]) => !["sq", "ssub", "msg", "err"].includes(k) && k !== "view").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
                 <input type="hidden" name="sub" value="1" />
                 <label htmlFor="sub-q" className="sr-only">חיפוש מורה מחליף לפי שם</label>
-                <input id="sub-q" name="sq" defaultValue={q} placeholder="חיפוש מורה" className={input + " max-w-44 py-1.5"} />
-                <label className="flex items-center gap-1 text-xs text-muted"><input type="checkbox" name="ssub" value="1" defaultChecked={onlySubject} /> רק אותו מקצוע</label>
-                <button className={btnGhost + " px-3 py-1.5 text-sm"} aria-label="סינון רשימת המחליפים">סינון</button>
+                <input id="sub-q" name="sq" type="search" defaultValue={q} placeholder="חיפוש מורה" className={input + " !min-h-9 max-w-44 !py-1 text-sm"} />
+                <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="ssub" value="1" defaultChecked={onlySubject} className="size-4 accent-[var(--color-primary)]" /> רק אותו מקצוע</label>
+                <button className={btnGhostSm} aria-label="סינון רשימת המחליפים">סינון</button>
               </form>
-              <ul className="flex max-h-80 flex-col gap-1.5 overflow-auto">
+              <ul className="flex max-h-80 flex-col divide-y divide-line overflow-auto rounded-md border border-line">
                 {list.map((c) => (
-                  <li key={c.teacherId} className={`flex items-start gap-2 rounded-lg border p-2 text-sm ${c.available ? "border-line" : "border-line bg-bg opacity-70"}`}>
+                  <li key={c.teacherId} className={`flex items-center gap-2 px-2.5 py-2 text-sm ${c.available ? "" : "bg-bg"} ${pick === c.teacherId ? "bg-primary-soft" : ""}`}>
                     <div className="flex-1">
-                      <strong>{c.name}</strong>
+                      <strong className={c.available ? "" : "text-muted"}>{c.name}</strong>{!c.available && <span className="text-xs text-muted"> (לא זמין/ה)</span>}
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         {c.good.map((g) => <Badge key={g} tone="success">{g}</Badge>)}
                         {c.bad.map((b) => <Badge key={b} tone={b.startsWith("כבר ") ? "warn" : "danger"}>{b}</Badge>)}
                       </div>
                     </div>
                     {c.available && !ranking.blocked && (
-                      <Link href={pickHref(c.teacherId)} aria-label={`בחירת ${c.name} כמחליף/ה`} className={(pick === c.teacherId ? btn : btnGhost) + " !min-h-9 px-3 py-1 text-sm"}>בחירה</Link>
+                      <Link href={pickHref(c.teacherId)} aria-label={`בחירת ${c.name} כמחליף/ה`} scroll={false} className={pick === c.teacherId ? btnSm : btnGhostSm}>בחירה</Link>
                     )}
                   </li>
                 ))}
-                {list.length === 0 && <li className="text-sm text-muted">לא נמצאו מורים.</li>}
+                {list.length === 0 && <li className="px-2.5 py-2 text-sm text-muted">לא נמצאו מורים. נסו לנקות את החיפוש או לבטל את &quot;רק אותו מקצוע&quot;.</li>}
               </ul>
             </div>
           )}
         </>
       )}
 
-      <details className="rounded-xl border border-line p-3" open={weekly}>
-        <summary className="cursor-pointer font-semibold">שינוי מורה</summary>
-        <form action={editLessonAction} className="mt-2 flex flex-col gap-2">
+      <details className="rounded-lg border border-line" open={weekly}>
+        <summary className="disclose px-3 py-2 text-sm font-semibold">שינוי מורה</summary>
+        <form action={editLessonAction} className="flex flex-col gap-2 border-t border-line p-3">
           {hidden("teacher", weekly ? "weekly" : null)}
           <select name="teacherId" className={input} defaultValue={lesson.teacherId ?? ""}>{teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           {!weekly && <ScopeChoice />}
-          <button className={btn + " w-fit px-4 py-2 text-sm"}>שמירה</button>
+          <button className={btnSm + " w-fit"}>שמירה</button>
         </form>
       </details>
 
-      <details className="rounded-xl border border-line p-3">
-        <summary className="cursor-pointer font-semibold">שינוי חדר</summary>
-        <form action={editLessonAction} className="mt-2 flex flex-col gap-2">
+      <details className="rounded-lg border border-line">
+        <summary className="disclose px-3 py-2 text-sm font-semibold">שינוי חדר</summary>
+        <form action={editLessonAction} className="flex flex-col gap-2 border-t border-line p-3">
           {hidden("room", weekly ? "weekly" : null)}
           <select name="roomId" className={input} defaultValue={lesson.roomId ?? ""}><option value="">ללא חדר</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
           {!weekly && <ScopeChoice />}
-          <button className={btn + " w-fit px-4 py-2 text-sm"}>שמירה</button>
+          <button className={btnSm + " w-fit"}>שמירה</button>
         </form>
       </details>
 
-      <details className="rounded-xl border border-line p-3">
-        <summary className="cursor-pointer font-semibold">הקדמה, דחייה והחלפת שעות</summary>
-        <form action={editLessonAction} className="mt-2 flex flex-col gap-2">
+      <details className="rounded-lg border border-line">
+        <summary className="disclose px-3 py-2 text-sm font-semibold">הקדמה, דחייה והחלפת שעות</summary>
+        <form action={editLessonAction} className="flex flex-col gap-2 border-t border-line p-3">
           {hidden("move", weekly ? "weekly" : null)}
           <label className="text-sm text-muted">העברה לשעה
             <select name="period" className={input} defaultValue={period}>{Array.from({ length: 10 }, (_, i) => i + 1).map((p) => <option key={p} value={p}>{p} · {times.get(p)}</option>)}</select>
           </label>
           {!weekly && <ScopeChoice />}
-          <button className={btn + " w-fit px-4 py-2 text-sm"}>העברה</button>
+          <button className={btnSm + " w-fit"}>העברה</button>
         </form>
-        <form action={editLessonAction} className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+        <form action={editLessonAction} className="flex flex-col gap-2 border-t border-line p-3">
           {hidden("swap", weekly ? "weekly" : null)}
           <label className="text-sm text-muted">החלפה עם שיעור אחר של הכיתה
             <select name="withLessonId" className={input}>
@@ -196,34 +207,35 @@ export async function EditPanel({
             </select>
           </label>
           {!weekly && <ScopeChoice />}
-          <button className={btnGhost + " w-fit text-sm"}>החלפת שעות</button>
+          <button className={btnGhostSm + " w-fit"}>החלפת שעות</button>
         </form>
       </details>
 
       {!weekly && (
-        <details className="rounded-xl border border-line p-3">
-          <summary className="cursor-pointer font-semibold">הערה</summary>
-          <form action={editLessonAction} className="mt-2 flex flex-col gap-2">
+        <details className="rounded-lg border border-line">
+          <summary className="disclose px-3 py-2 text-sm font-semibold">הערה</summary>
+          <form action={editLessonAction} className="flex flex-col gap-2 border-t border-line p-3">
             {hidden("note", "day")}
             <input name="note" defaultValue={lesson.note ?? ""} maxLength={200} className={input} placeholder="הערה לשיעור הזה" />
-            <button className={btnGhost + " w-fit text-sm"}>שמירת הערה</button>
+            <button className={btnGhostSm + " w-fit"}>שמירת הערה</button>
           </form>
         </details>
       )}
 
       <form action={editLessonAction}>
         {hidden("lock", weekly ? "weekly" : "day")}
-        <button className={btnGhost + " text-sm"}>{lesson.locked ? "ביטול נעילה" : "נעילת השיעור מפני שינויים אוטומטיים"}</button>
+        <button className="text-sm text-muted underline underline-offset-2 hover:text-primary">{lesson.locked ? "ביטול נעילה" : "נעילת השיעור מפני שינויים אוטומטיים"}</button>
       </form>
-    </Card>
+    </aside>
   );
 }
 
 function ScopeChoice() {
   return (
-    <div className="flex gap-4 text-sm">
-      <label className="flex items-center gap-1"><input type="radio" name="scope" value="day" defaultChecked /> רק ליום הזה</label>
-      <label className="flex items-center gap-1"><input type="radio" name="scope" value="weekly" /> קבוע במערכת השבועית</label>
-    </div>
+    <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <legend className="sr-only">לכמה זמן השינוי</legend>
+      <label className="flex items-center gap-1.5"><input type="radio" name="scope" value="day" defaultChecked className="size-4 accent-[var(--color-primary)]" /> רק ליום הזה</label>
+      <label className="flex items-center gap-1.5"><input type="radio" name="scope" value="weekly" className="size-4 accent-[var(--color-primary)]" /> קבוע במערכת השבועית</label>
+    </fieldset>
   );
 }

@@ -40,15 +40,15 @@ export function dayRange(day: StudentPeriod[], externalPeriods: number[] = []) {
   return live.length ? { first: live[0], last: live[live.length - 1] } : null;
 }
 
-type Label = { text: string; tone: "danger" | "warn" | "primary" };
+type Label = { text: string; tone: "danger" | "warn" | "primary"; state: "cancelled" | "substitute" | "moved" | "room" };
 
 /** Every change on a lesson, so a lesson that got a substitute AND moved shows both. */
 export function changeLabels(i: StudentItem, period: number): Label[] {
-  if (i.cancelled) return [{ text: "בוטל", tone: "danger" }];
+  if (i.cancelled) return [{ text: "מבוטל", tone: "danger", state: "cancelled" }];
   const out: Label[] = [];
-  if (i.status === "substitute") out.push({ text: "מילוי מקום", tone: "warn" });
-  if (period !== i.originalPeriod) out.push({ text: `${period < i.originalPeriod ? "הוקדם" : "נדחה"} משעה ${i.originalPeriod}`, tone: "primary" });
-  if (i.roomChanged) out.push({ text: "שינוי חדר", tone: "primary" });
+  if (i.status === "substitute") out.push({ text: "מילוי מקום", tone: "warn", state: "substitute" });
+  if (period !== i.originalPeriod) out.push({ text: `${period < i.originalPeriod ? "הוקדם" : "נדחה"} משעה ${i.originalPeriod}`, tone: "primary", state: "moved" });
+  if (i.roomChanged) out.push({ text: "חדר אחר", tone: "primary", state: "room" });
   return out;
 }
 export const changeLabel = (i: StudentItem, period: number): Label | null => changeLabels(i, period)[0] ?? null;

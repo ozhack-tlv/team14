@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 320 80">
+  <rect width="320" height="80" fill="#f7f3ec"/>
+  <g transform="translate(20 16) scale(1.5)" fill="none" stroke="#302c34" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 3.5 27 9.5v13L16 28.5 5 22.5v-13z"/>
+    <path d="M5 9.5 16 15.5 27 9.5M16 15.5v13"/>
+  </g>
+  <text x="78" y="52" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#302c34">SchoolFlow</text>
+</svg>

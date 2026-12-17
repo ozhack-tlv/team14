@@ -35,7 +35,7 @@ async function Content() {
     <Shell>
       <form action={saveGroups} className="mx-auto flex max-w-xl flex-col gap-5">
         <div>
-          <h1 className="text-3xl font-bold">המגמות וההקבצות שלי</h1>
+          <h1 className="text-2xl font-bold">המגמות וההקבצות שלי</h1>
           <p className="text-muted">סמנו את המגמות וההקבצות שלכם והמערכת תותאם אישית, ותציג רק את השיעורים שלכם. זה לא חובה: אם לא תסמנו כלום, תראו את כל הקבוצות של הכיתה.</p>
         </div>
         {groups.length === 0 && <Empty>אין קבוצות מיוחדות בכיתה הזו.</Empty>}

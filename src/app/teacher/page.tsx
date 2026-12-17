@@ -66,7 +66,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold">שלום, {user.name}</h1>
+            <h1 className="text-2xl font-bold">שלום, {user.name}</h1>
             <p className="mt-1 text-muted">
               {formatDate(date)}
               {divs.map((d) => <span key={d} className="ms-2"><Badge tone={d === "middle" ? "warn" : "primary"}>{d === "middle" ? "חטיבת ביניים" : "חטיבה עליונה"}</Badge></span>)}
@@ -82,7 +82,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
         {sp.declined === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">ההנהלה קיבלה את ההסבר שלך ותמצא מחליף אחר.</p>}
         {typeof sp.declineErr === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-4 font-medium text-danger">{sp.declineErr}</p>}
         {subs.length > 0 && (
-          <section aria-labelledby="subs" className="rounded-2xl border-2 border-warn/40 bg-warn-soft p-4">
+          <section aria-labelledby="subs" className="rounded-xl border-2 border-warn/40 bg-warn-soft p-4">
             <h2 id="subs" className="text-lg font-bold text-warn">שובצת למילוי מקום ({subs.length})</h2>
             <p className="text-sm text-warn/90">השיעורים האלה נוספו למערכת שלך. אם אי אפשר, לחצו על &quot;יש לי בעיה&quot; והסבירו למה.</p>
             <ul className="mt-3 flex flex-col gap-2">
@@ -118,7 +118,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
           </section>
         )}
         {(unread[0].n as number) > 0 && (
-          <Link href="/teacher/notifications" className="rounded-xl bg-primary-soft p-4 font-medium text-primary">יש לך {unread[0].n as number} עדכונים חדשים ←</Link>
+          <Link href="/teacher/notifications" className="rounded-xl bg-primary-soft p-4 font-medium text-primary">יש לך {unread[0].n as number} עדכונים חדשים</Link>
         )}
 
         <Card>

@@ -17,5 +17,5 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/log
   const user = await getUser();
   if (user) redirect("/teacher");
   const sp = await searchParams;
-  return <LoginForm area="teacher" error={typeof sp.error === "string" ? sp.error : undefined} />;
+  return <LoginForm area="teacher" error={typeof sp.error === "string" ? sp.error : undefined} username={typeof sp.u === "string" ? sp.u : ""} />;
 }

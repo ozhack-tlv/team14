@@ -30,45 +30,73 @@
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* SchoolFlow design system */
+/* SchoolFlow design system
+   Cream + smoked plum (client choice). One family (Heebo); hierarchy comes from weight and size.
+   Lesson states never rely on colour alone: each has an icon, a word and a line style
+   (hatched = cancelled, dashed = not yet published). */
 @theme {
-  --color-bg: #f8f4ea;
-  --color-card: #fffdf8;
-  --color-fg: #302c34;
-  --color-primary: #695175;
-  --color-primary-soft: #eee6f2;
-  --color-muted: #5f5a64;
-  --color-line: #e4dccb;
-  --color-success: #2f6b4a;
-  --color-success-soft: #e3efe6;
-  --color-danger: #a3362f;
-  --color-danger-soft: #f7e4e1;
-  --color-warn: #8a5a12;
-  --color-warn-soft: #f6ead0;
+  --color-bg: #f7f4ed;
+  --color-card: #fffefa;
+  --color-fg: #29252d;
+  --color-muted: #5e5764;          /* 6.3:1 on bg */
+  --color-primary: #695177;        /* 6.3:1 on bg, white on it 6.9:1 */
+  --color-primary-strong: #553f62;
+  --color-primary-soft: #eee7f2;
+  --color-line: #ddd6df;           /* decorative hairlines */
+  --color-line-strong: #8e8595;    /* form controls, 3.5:1 */
+  --color-success: #2b6544;
+  --color-success-soft: #e4f0e7;
+  --color-warn: #7a5208;
+  --color-warn-soft: #f7ecd3;
+  --color-danger: #9c3129;
+  --color-danger-soft: #f9e4e0;
   --font-sans: "Heebo", system-ui, sans-serif;
-  --font-serif: Georgia, "Times New Roman", serif;
+  --font-serif: Georgia, "Times New Roman", serif; /* wordmark only */
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-xs: 0.8125rem;   /* 13 */
+  --text-sm: 0.9375rem;   /* 15 */
+  --text-base: 1rem;      /* 16 */
+  --text-lg: 1.1875rem;   /* 19 */
+  --text-xl: 1.4375rem;   /* 23 */
+  --text-2xl: 1.75rem;    /* 28 */
+  --text-3xl: 2.125rem;   /* 34 */
 }
-body { font-size: 17px; }
-:focus-visible { outline: 3px solid #695175; outline-offset: 2px; }
 
+html { font-size: 100%; }
 body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
 }
+h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+::selection { background: var(--color-primary-soft); }
+.tnum { font-variant-numeric: tabular-nums; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-primary); }
 
-/* Blinking terminal cursor */
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
+/* Cancelled: diagonal hatching, readable without colour */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(156 49 41 / 0.09) 0 6px, transparent 6px 12px);
 }
-.cursor {
-  display: inline-block;
-  width: 0.55em;
-  height: 1em;
-  background: var(--color-ember);
-  vertical-align: -0.12em;
-  animation: blink 1.1s steps(1) infinite;
+/* Not yet published: dashed frame */
+.draft-frame { outline: 1.5px dashed var(--color-warn); outline-offset: -1.5px; }
+
+summary { cursor: pointer; }
+/* Consistent disclosure: a chevron on the inline-end that turns when open */
+summary.disclose { list-style: none; display: flex; align-items: center; gap: 0.5rem; }
+summary.disclose::-webkit-details-marker { display: none; }
+summary.disclose::after {
+  content: ""; margin-inline-start: auto; width: 0.5rem; height: 0.5rem; flex-shrink: 0;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; /* a down chevron */
+  transform: rotate(45deg) translateY(-2px); opacity: 0.6;
+}
+details[open] > summary.disclose::after { transform: rotate(-135deg) translateY(-2px); }
+@media (prefers-reduced-motion: no-preference) { summary.disclose::after { transition: transform 150ms; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Motion only answers an action: a panel or message that just appeared slides in once. */
+  .enter { animation: enter 180ms ease-out both; }
+  @keyframes enter { from { transform: translateY(4px); } }
 }
