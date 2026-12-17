@@ -148,7 +148,7 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
                 <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft font-bold text-primary">{p}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-col gap-1.5">
-                    {here.map((l, i) => (
+                    {(here.length > 3 ? here.slice(0, 2) : here).map((l, i) => (
                       <p key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{l.subject}</span>
                         {l.teacher && <span className="text-sm text-muted">{l.teacher}</span>}
@@ -158,6 +158,16 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
                         {l.note && <span className="text-xs text-muted">({l.note})</span>}
                       </p>
                     ))}
+                    {here.length > 3 && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer font-medium text-primary">עוד {here.length - 2} קבוצות מקבילות</summary>
+                        <div className="mt-1 flex flex-col gap-1">
+                          {here.slice(2).map((l, i) => (
+                            <p key={i} className="flex flex-wrap items-center gap-x-2"><span className="font-semibold">{l.subject}</span>{l.teacher && <span className="text-muted">{l.teacher}</span>}{l.room && <span className="text-xs text-muted">· {l.room}</span>}</p>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                     {ext.map((e, i) => <p key={`e${i}`} className="text-sm text-muted">{e.subject} · מחוץ למערכת (חמד״ע)</p>)}
                   </div>
                 </div>

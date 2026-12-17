@@ -148,9 +148,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
         </Card>
 
         {!id ? <Empty>בחרו {view === "class" ? "שכבה וכיתה" : VIEWS[view]} כדי לראות את המערכת.</Empty> : (
-          <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
+          <div className="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
             <div className="flex flex-col gap-3">
-              <h2 className="text-lg font-bold">{dateLabel}</h2>
+              <h2 className="font-bold">{dateLabel}</h2>
               {mine.length === 0 ? <Empty>אין שיעורים להצגה.</Empty> : mode === "day" ? (
                 <>
                   <DragBoard date={date} rows={rows} editable={version !== undefined} />
@@ -169,12 +169,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
                     <thead><tr className="bg-bg"><th className="w-12 p-2" />{DAYS.map((d) => <th key={d} className="p-2 text-start font-semibold text-muted">{d}</th>)}</tr></thead>
                     <tbody>
                       {Array.from({ length: 10 }, (_, i) => i + 1).map((p) => (
-                        <tr key={p} className="border-t border-line align-top">
+                        <tr key={p} className="border-t border-line align-middle">
                           <td className="p-2 text-center"><div className="font-bold text-primary">{p}</div><div dir="ltr" className="text-[10px] text-muted">{times.get(p)}</div></td>
                           {DAYS.map((_, d) => (
-                            <td key={d} className="p-1.5">
+                            <td key={d} className="p-1">
                               {mine.filter((l) => l.day === d && l.period === p).map((l) => (
-                                <Link key={l.lessonId} href={lessonHref(l)} className={`mb-1 block rounded-lg border p-1.5 hover:shadow ${l.lessonId === editId ? "border-primary ring-2 ring-primary" : "border-line bg-card"}`}>
+                                <Link key={l.lessonId} href={lessonHref(l)} className={`mb-0.5 block rounded-md border px-1.5 py-1 leading-tight hover:border-primary ${l.lessonId === editId ? "border-primary ring-2 ring-primary" : "border-line bg-card"}`}>
                                   <strong>{l.subject}</strong>
                                   <span className="block text-xs text-muted">{view === "class" ? l.teacher : l.classNames.slice(0, 2).join(", ")}</span>
                                 </Link>
@@ -188,7 +188,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
                 </Card>
               )}
             </div>
-            <div>
+            <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
               {edit ? (
                 <EditPanel
                   lesson={edit} date={mode === "day" ? date : null} back={back} closeHref={params({ edit: null, sub: null })}

@@ -29,7 +29,7 @@ export function Shell({
           </div>
         </div>
       </header>
-      <main className={`mx-auto w-full flex-1 px-4 pb-10 pt-8 sm:pt-10 ${wide ? "max-w-6xl" : "max-w-4xl"}`}>{children}</main>
+      <main className={`mx-auto w-full flex-1 px-4 pb-8 pt-5 sm:pt-6 ${wide ? "max-w-6xl" : "max-w-4xl"}`}>{children}</main>
       <footer className="px-4 py-8 text-center text-sm text-muted"><span dir="ltr" className="font-serif font-bold text-fg/70">SchoolFlow</span> · פחות התעסקות. יותר זמן.</footer>
     </div>
   );
