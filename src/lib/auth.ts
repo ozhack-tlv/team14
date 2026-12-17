@@ -60,12 +60,21 @@ export async function endSession() {
 
 /** Returns an error message (Hebrew) or null when the login succeeded. */
 export async function login(username: string, password: string): Promise<string | null> {
-  const name = username.trim().slice(0, 100);
+  // Normalize what people actually type: invisible direction marks, double spaces, NFC.
+  const name = username.normalize("NFC").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, 100);
   if (!name || !password) return "יש להזין שם משתמש וסיסמה.";
   const [{ n }] = (await sql`select count(*)::int as n from login_attempts where username = ${name} and at > now() - interval '10 minutes'`) as { n: number }[];
   if (n >= 5) return "יותר מדי ניסיונות כושלים. נסו שוב בעוד כמה דקות, או פנו למנהלת.";
-  const [u] = await sql`select u.id, u.password_hash, u.status from app_users u join teachers t on t.id = u.teacher_id
-                        where u.username = ${name} and t.active`;
+  // Exact name first; otherwise accept the same words in another order ("אפיק פרידברג" = "פרידברג אפיק"),
+  // but only when exactly one account matches.
+  let [u] = await sql`select u.id, u.password_hash, u.status from app_users u join teachers t on t.id = u.teacher_id
+                      where u.username = ${name} and t.active`;
+  if (!u) {
+    const words = name.split(" ").sort();
+    const found = await sql`select u.id, u.password_hash, u.status from app_users u join teachers t on t.id = u.teacher_id
+      where t.active and array(select w from unnest(string_to_array(u.username, ' ')) w order by w collate "C") = ${words}::text[] limit 2`;
+    if (found.length === 1) u = found[0];
+  }
   // always run the hash comparison so timing doesn't reveal whether the user exists
   const ok = verifyPassword(password, (u?.password_hash as string | null) ?? null) && u && u.status !== "disabled";
   if (!ok) {

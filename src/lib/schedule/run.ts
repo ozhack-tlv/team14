@@ -58,7 +58,7 @@ export async function publishVersion(versionId: number) {
 export type ViewRow = {
   lessonId: string; subject: string; classIds: string[]; classNames: string[]; divisionIds: string[];
   originalPeriod: number; period: number | null; teacher: string | null; originalTeacher: string | null;
-  room: string | null; status: LessonStatus; explanation: string;
+  room: string | null; status: LessonStatus; explanation: string; roomChanged?: boolean; note?: string | null;
 };
 
 export function rowsFromResult(result: EngineResult, input: Awaited<ReturnType<typeof loadEngineInput>>): ViewRow[] {
@@ -75,7 +75,7 @@ export function rowsFromResult(result: EngineResult, input: Awaited<ReturnType<t
 /** Rows of a stored version (draft or published) for the admin. */
 export async function versionRows(versionId: number): Promise<ViewRow[]> {
   const rows = (await sql`
-    select d.lesson_id, d.period, d.original_period, d.status, d.explanation, s.name as subject,
+    select d.lesson_id, d.period, d.original_period, d.status, d.explanation, d.note, (d.room_id is distinct from l.room_id) as room_changed, s.name as subject,
            t.full_name as teacher, ot.full_name as original_teacher, r.name as room,
            array_agg(c.id order by c.name) as class_ids, array_agg(c.name order by c.name) as class_names,
            array_agg(distinct g.division_id) as divisions
@@ -84,13 +84,14 @@ export async function versionRows(versionId: number): Promise<ViewRow[]> {
     left join teachers t on t.id = d.teacher_id left join teachers ot on ot.id = l.teacher_id
     left join rooms r on r.id = d.room_id
     where d.version_id = ${versionId}
-    group by d.id, s.name, t.full_name, ot.full_name, r.name`) as Row[];
+    group by d.id, l.room_id, s.name, t.full_name, ot.full_name, r.name`) as Row[];
   return rows.map((r) => ({
     lessonId: r.lesson_id as string, subject: r.subject as string, classIds: arr<string>(r.class_ids),
     classNames: arr<string>(r.class_names), divisionIds: arr<string>(r.divisions),
     originalPeriod: r.original_period as number, period: r.period as number | null,
     teacher: r.teacher as string | null, originalTeacher: r.original_teacher as string | null,
     room: r.room as string | null, status: r.status as LessonStatus, explanation: r.explanation as string,
+    roomChanged: r.room_changed === true, note: (r.note as string | null) ?? null,
   }));
 }
 

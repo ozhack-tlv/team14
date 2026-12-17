@@ -18,8 +18,11 @@ export async function reportAbsence(formData: FormData) {
   if (!REASONS.includes(reason as (typeof REASONS)[number])) redirect("/teacher/absence?error=reason");
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
 
+  if (reason === "other" && (note ?? "").length < 2) redirect("/teacher/absence?error=note");
   const start = when === "today" ? currentOrNextSchoolDay() : when === "tomorrow" ? nextSchoolDay() : String(formData.get("date") ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < todayIL()) redirect("/teacher/absence?error=date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(start))) redirect("/teacher/absence?error=date");
+  if (start < todayIL()) redirect("/teacher/absence?error=past");
+  if (!isSchoolDay(start)) redirect("/teacher/absence?error=noschool");
   const days = Math.min(30, Math.max(1, Number(formData.get("days") ?? 1) || 1));
   const openEnded = reason === "reserve" && formData.get("open") === "on";
   const count = openEnded ? 10 : days; // open-ended: active for the next 10 school days, renew when needed
@@ -27,7 +30,7 @@ export async function reportAbsence(formData: FormData) {
   let from = 0, to = 10;
   if (formData.get("hours") === "range") {
     from = Number(formData.get("from")); to = Number(formData.get("to"));
-    if (!(from >= 0 && to <= 10 && from <= to)) redirect("/teacher/absence?error=hours");
+    if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= 10 && from <= to)) redirect("/teacher/absence?error=hours");
   }
 
   const dates: string[] = [];
@@ -126,4 +129,29 @@ export async function declineSubstitution(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/admin");
   go("declined=1");
+}
+
+// Back from open-ended reserve duty: cancel the remaining reserve days from the given date on.
+export async function returnFromReserve(formData: FormData) {
+  const { teacherId } = await requireTeacher();
+  const from = String(formData.get("from") ?? "");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(from) && from >= todayIL() ? from : todayIL();
+  await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and reason = 'reserve' and status = 'active' and date >= ${date}::date`;
+  revalidatePath("/teacher");
+  redirect("/teacher?returned=1");
+}
+
+// Permanent timetable changes go through the admin: the teacher sends a request, the admin applies it.
+export async function requestTimetableChange(formData: FormData) {
+  const { name } = await requireTeacher();
+  const day = Number(formData.get("day")), period = Number(formData.get("period"));
+  const text = String(formData.get("text") ?? "").trim().slice(0, 300);
+  if (!(Number.isInteger(day) && day >= 0 && day <= 5 && Number.isInteger(period) && period >= 1 && period <= 10))
+    redirect("/teacher/week?reqErr=" + encodeURIComponent("יום או שעה לא תקינים."));
+  if (text.length < 5) redirect("/teacher/week?reqErr=" + encodeURIComponent("כתבו בקצרה מה צריך לשנות."));
+  const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
+  await sql`insert into notifications (teacher_id, title, body)
+            select teacher_id, ${"בקשת שינוי קבוע: " + name}, ${`יום ${days[day]}, שעה ${period}: ${text}`}
+            from app_users where is_admin and status = 'active'`;
+  redirect("/teacher/week?requested=1");
 }

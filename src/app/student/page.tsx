@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Badge, Card, DivisionBadge, Empty, Shell, Skeleton, btn, btnGhost } from "@/components/ui";
 import { sql } from "@/lib/db";
-import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay } from "@/lib/dates";
+import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { classDay, type DayLesson } from "@/lib/schedule/run";
 import { chooseClass, saveGroups } from "./actions";
 
@@ -30,13 +30,19 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   if (!cls || sp.change) return <Picker grade={typeof sp.grade === "string" ? sp.grade : undefined} hasClass={!!cls} />;
 
   const selected = new Set((store.get("sf_groups")?.value ?? "").split(",").filter(Boolean));
+  const todayReal = todayIL();
   const today = currentOrNextSchoolDay();
-  const tomorrow = nextSchoolDay();
-  const weekStart = addDays(today, -dayIndex(today));
-  const weekDates = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
+  const next = nextSchoolDay();
   const isWeek = sp.d === "week";
   const isEvents = sp.d === "events";
-  const picked = typeof sp.day === "string" && weekDates.includes(sp.day) ? sp.day : sp.d === "tomorrow" && weekDates.includes(tomorrow) ? tomorrow : today;
+  const asked = typeof sp.day === "string" ? sp.day : typeof sp.week === "string" ? sp.week : "";
+  const askedValid = /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked));
+  // A requested date is shown as-is. A Saturday (or a malformed date) gets an explicit message, never another day silently.
+  const badDate = asked && (!askedValid || !isSchoolDay(asked)) ? asked : "";
+  const picked = askedValid && isSchoolDay(asked) ? asked : sp.d === "next" ? next : today;
+  const base = badDate && askedValid ? asked : picked;
+  const weekStart = addDays(base, -dayIndex(base));
+  const weekDates = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
   const groupRows = (await sql`
     select g.id, g.name, g.kind, s.name as subject, t.full_name as teacher
     from study_groups g join study_group_classes sc on sc.group_id = g.id and sc.class_id = ${cls.id as string}
@@ -45,28 +51,31 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const slots = (await sql`select period, starts, ends from bell_times`) as Row[];
   const time = new Map(slots.map((s) => [s.period as number, s]));
 
-  const dates = isEvents ? [] : isWeek ? weekDates : [picked];
+  const dates = isEvents || badDate ? [] : isWeek ? weekDates : [picked];
   const events = isEvents
     ? ((await sql`select distinct date::text as date, tab, text, period_from, period_to from change_notices
         where class_id = ${cls.id as string} and tab in ('exams','events') and date >= ${today}::date and date < ${addDays(today, 14)}::date
         order by date, period_from nulls first, text`) as Row[])
     : [];
   const days = await Promise.all(dates.map(async (date) => ({ date, ...(await classDay(cls.id as string, date, dayIndex(date))) })));
-  const notYetPublished = !isWeek && picked === tomorrow && !days[0].published && nowIL() < "21:30";
+  const [pub] = !isWeek && !isEvents && !badDate
+    ? ((await sql`select published_at from schedule_versions where date = ${picked} and status = 'published' order by id desc limit 1`) as Row[])
+    : [];
+  const futureUnpublished = !isWeek && !isEvents && !badDate && picked >= todayReal && !pub;
 
   const names = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
   const tab = (on: boolean) => `flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl px-1 text-sm font-semibold transition ${on ? "bg-card text-primary shadow-sm" : "text-fg/70 hover:text-primary"}`;
   return (
-    <Shell who={`כיתה ${cls.name}`}>
+    <Shell>
       <div className="mx-auto flex max-w-xl flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2">
             <h1 className="text-3xl font-bold">{cls.name as string}</h1>
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={(isEvents ? btn : btnGhost) + " px-3 py-1.5"}>אירועי הערכה</Link>
-            <Link href="/student?change=1" className={btnGhost + " px-3 py-1.5"}>החלפת כיתה</Link>
+          <div className="flex shrink-0 gap-1.5 text-sm">
+            <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={(isEvents ? btn : btnGhost) + " !min-h-10 whitespace-nowrap px-3 py-1"}>אירועי הערכה</Link>
+            <Link href="/student?change=1" className={btnGhost + " !min-h-10 whitespace-nowrap px-3 py-1"}>החלפת כיתה</Link>
           </div>
         </div>
         {groupRows.length > 0 && (
@@ -89,18 +98,43 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             </form>
           </details>
         )}
-        <nav aria-label="בחירת יום" className="flex gap-1 rounded-2xl bg-line/50 p-1">
-          {weekDates.map((d, i) => (
-            <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isEvents && d === picked ? "page" : undefined} className={tab(!isWeek && !isEvents && d === picked)}>
-              <span>{names[i]}</span>
-              <span className="text-[11px] font-normal opacity-80">{d === today ? "היום" : d === tomorrow ? "מחר" : d.slice(8, 10) + "/" + d.slice(5, 7)}</span>
-            </Link>
-          ))}
-          <Link href="/student?d=week" aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
+        <nav aria-label="מעבר מהיר" className="flex gap-1 rounded-2xl bg-line/50 p-1">
+          {isSchoolDay(todayReal) && dayIndex(todayReal) <= 4 && <Link href={`/student?day=${todayReal}`} aria-current={!isWeek && !isEvents && picked === todayReal ? "page" : undefined} className={tab(!isWeek && !isEvents && picked === todayReal)}>היום</Link>}
+          <Link href={`/student?day=${next}`} aria-current={!isWeek && !isEvents && picked === next ? "page" : undefined} className={tab(!isWeek && !isEvents && picked === next)}>יום הלימודים הבא</Link>
+          <Link href={`/student?d=week&week=${weekStart}`} aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
         </nav>
-        {notYetPublished && (
-          <p className="rounded-xl bg-warn-soft p-3 text-sm font-medium text-warn">
-            זו המערכת הקבועה למחר. המערכת המעודכנת תתפרסם היום ב-21:30, ואז היא תופיע כאן אוטומטית.
+        <div className="flex items-center gap-1">
+          <Link href={`/student?${isWeek ? "d=week&week" : "day"}=${addDays(weekStart, -7)}`} className={btnGhost + " !min-h-10 shrink-0 px-2.5 py-1 text-sm"} aria-label="השבוע הקודם">‹ קודם</Link>
+          <nav aria-label="ימי השבוע" className="flex flex-1 gap-1">
+            {weekDates.map((d, i) => (
+              <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isEvents && d === picked ? "page" : undefined}
+                aria-label={`${weekdayName(d)} ${formatShort(d)}`}
+                className={`flex min-h-10 flex-1 flex-col items-center justify-center rounded-lg text-xs font-semibold ${!isWeek && !isEvents && d === picked ? "bg-primary text-white" : "border border-line bg-card hover:border-primary"}`}>
+                <span>{names[i]}</span>
+                <span className="font-normal opacity-80">{d === todayReal ? "היום" : `${d.slice(8, 10)}.${d.slice(5, 7)}`}</span>
+              </Link>
+            ))}
+          </nav>
+          <Link href={`/student?${isWeek ? "d=week&week" : "day"}=${addDays(weekStart, 7)}`} className={btnGhost + " !min-h-10 shrink-0 px-2.5 py-1 text-sm"} aria-label="השבוע הבא">הבא ›</Link>
+        </div>
+        {badDate && (
+          <p role="alert" className="rounded-xl bg-warn-soft p-3 text-sm font-medium text-warn">
+            {askedValid ? `ב${weekdayName(badDate)} ${formatShort(badDate)} אין לימודים.` : "התאריך בקישור לא תקין."} בחרו יום מהשבוע למעלה.
+          </p>
+        )}
+        {!isWeek && !isEvents && !badDate && (
+          <div>
+            <h2 className="text-xl font-bold">{weekdayName(picked)} · {formatShort(picked)}</h2>
+            <p className="text-sm text-muted">
+              {pub ? `מערכת מעודכנת, פורסמה ${formatStamp(pub.published_at as string)}.`
+                : futureUnpublished ? null : "המערכת הקבועה."}
+            </p>
+          </div>
+        )}
+        {isWeek && <h2 className="text-xl font-bold">השבוע {formatShort(weekDates[0])}–{formatShort(weekDates[5])}</h2>}
+        {futureUnpublished && (
+          <p role="status" className="rounded-xl bg-warn-soft p-3 text-sm font-medium text-warn">
+            העדכונים ליום הזה טרם פורסמו, ולכן מוצגת המערכת הקבועה.{picked === next && nowIL() < "21:30" ? " הפרסום מתוכנן להיום ב-21:30." : ""}
           </p>
         )}
         {isEvents ? <EventsList items={events} /> : isWeek ? <WeekGrid days={days} names={names} selected={selected} /> : days.map((d) => <DayCard key={d.date} {...d} time={time} selected={selected} showDate={false} />)}
@@ -222,7 +256,7 @@ function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited
     const ext = d.external.filter((e) => e.period === p);
     const all = [...list.map((l) => ({ t: l.subject, c: l.status !== "regular" })), ...ext.map((e) => ({ t: e.subject, c: false }))];
     const uniq = all.filter((x, i) => all.findIndex((y) => y.t === x.t) === i);
-    return uniq.length > 2 ? [...uniq.slice(0, 1), { t: `+${uniq.length - 1} מקבילים`, c: false }] : uniq;
+    return uniq;
   };
   const periods = [...new Set(days.flatMap((d) => [...d.lessons.map((l) => l.period), ...d.external.map((e) => e.period)]))].filter((p): p is number => p !== null && p >= 1).sort((a, b) => a - b);
   return (
@@ -235,7 +269,21 @@ function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited
               <th className="py-1 font-bold text-muted">{p}</th>
               {days.map((d) => (
                 <td key={d.date} className="px-0.5 py-1 align-top">
-                  {cell(d, p).map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                  {(() => {
+                    const all = cell(d, p);
+                    const show = all.length > 2 ? all.slice(0, 1) : all;
+                    return (
+                      <>
+                        {show.map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                        {all.length > 2 && (
+                          <details>
+                            <summary className="cursor-pointer list-none text-primary underline">+{all.length - 1} מקבילים</summary>
+                            {all.slice(1).map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                          </details>
+                        )}
+                      </>
+                    );
+                  })()}
                 </td>
               ))}
             </tr>

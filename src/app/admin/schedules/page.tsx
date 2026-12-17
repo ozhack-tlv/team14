@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Badge, Card, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { formatDate, isSchoolDay, nextSchoolDay } from "@/lib/dates";
+import { formatShort, isSchoolDay, nextSchoolDay, weekdayName } from "@/lib/dates";
 import { adminNav } from "@/lib/nav";
 import { boardLessons, type BoardLesson } from "@/lib/schedule/board";
 import { DragBoard, type PeriodRow } from "./DragBoard";
@@ -80,20 +80,30 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
   }));
   // cancelled lessons have no period: list them below the board
   const cancelled = mine.filter((l) => l.period === null);
-  const dateLabel = mode === "week" ? "המערכת הקבועה לכל השבוע" : formatDate(date);
+  const entityName = !id ? "" : view === "class" ? ((classes as Row[]).find((c) => c.id === id)?.name as string) ?? ""
+    : view === "teacher" ? ((teachersAll as Row[]).find((t) => t.id === id)?.name as string) ?? ""
+    : view === "room" ? ((roomsAll as Row[]).find((r) => r.id === id)?.name as string) ?? ""
+    : (((await sql`select name from study_groups where id = ${id}`) as Row[])[0]?.name as string) ?? "";
+  const dateLabel = mode === "week" ? `${entityName} · מערכת שבועית קבועה` : `${entityName} · ${weekdayName(date)} · ${formatShort(date)}`;
+  const stateBadge = mode === "week" ? { t: "מערכת קבועה, בלי שינויים חד-פעמיים", tone: "neutral" as const }
+    : version === "published" ? { t: "✓ פורסם, התלמידים רואים", tone: "success" as const }
+    : version === "draft" ? { t: "טיוטה, התלמידים עוד לא רואים", tone: "warn" as const }
+    : { t: "מערכת קבועה, אין שינויים ליום הזה", tone: "neutral" as const };
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "חזרה למערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">מערכות שעות</h1>
-            <p className="text-muted">בחרו מה להציג. מוצגת רק המערכת שבחרתם.</p>
+            <h1 className="text-2xl font-bold sm:text-3xl">מערכות שעות</h1>
           </div>
-          {version !== "regular" && mode === "day" && <Badge tone={version === "published" ? "success" : "warn"}>{version === "published" ? "מוצגת מערכת שפורסמה" : "מוצגת טיוטה (טרם פורסמה)"}</Badge>}
         </div>
 
-        {typeof sp.msg === "string" && <p className="rounded-xl bg-success-soft p-3 font-medium text-success">{sp.msg}</p>}
+        {typeof sp.msg === "string" && (
+          <p role="status" className="rounded-xl bg-success-soft p-3 font-medium text-success">
+            ✓ {sp.msg} {mode === "day" && (version === "published" ? "השינוי גלוי לתלמידים כבר עכשיו." : "נשמר בטיוטה. התלמידים יראו אותו אחרי הפרסום.")}
+          </p>
+        )}
         {typeof sp.err === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-3 font-medium text-danger">{sp.err}</p>}
 
         <Card className="flex flex-col gap-4">
@@ -108,7 +118,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
             <form className="ms-auto flex items-center gap-2">
               <input type="hidden" name="view" value={view} /><input type="hidden" name="mode" value={mode} />
               {id && <input type="hidden" name="id" value={id} />}{gradeId && <input type="hidden" name="grade" value={gradeId} />}
-              <input type="date" name="date" defaultValue={date} className={input + " py-1.5"} aria-label="תאריך" />
+              <label htmlFor="sched-date" className="sr-only">תאריך</label>
+              <input id="sched-date" type="date" name="date" defaultValue={date} className={input + " py-1.5"} />
               <button className={btnGhost + " py-1.5"}>הצגה</button>
             </form>
           </div>
@@ -134,7 +145,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
             <div className="flex flex-col gap-2">
               <form className="flex gap-2">
                 <input type="hidden" name="view" value={view} /><input type="hidden" name="mode" value={mode} /><input type="hidden" name="date" value={date} />
-                <input name="q" defaultValue={q} placeholder={`חיפוש ${VIEWS[view]}`} className={input + " max-w-xs py-1.5"} />
+                <label htmlFor="entity-q" className="sr-only">חיפוש {VIEWS[view]}</label>
+                <input id="entity-q" name="q" defaultValue={q} placeholder={`חיפוש ${VIEWS[view]}`} className={input + " max-w-xs py-1.5"} />
                 <button className={btnGhost + " py-1.5"}>חיפוש</button>
               </form>
               <div className="flex flex-wrap gap-1.5">
@@ -150,7 +162,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
         {!id ? <Empty>בחרו {view === "class" ? "שכבה וכיתה" : VIEWS[view]} כדי לראות את המערכת.</Empty> : (
           <div className="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
             <div className="flex flex-col gap-3">
-              <h2 className="font-bold">{dateLabel}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">{dateLabel}</h2>
+                <Badge tone={stateBadge.tone}>{stateBadge.t}</Badge>
+              </div>
               {mine.length === 0 ? <Empty>אין שיעורים להצגה.</Empty> : mode === "day" ? (
                 <>
                   <DragBoard date={date} rows={rows} editable={version !== undefined} />
@@ -188,14 +203,15 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
                 </Card>
               )}
             </div>
-            <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+            <div className={`lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto ${edit ? "order-first lg:order-none" : ""}`}>
               {edit ? (
                 <EditPanel
                   lesson={edit} date={mode === "day" ? date : null} back={back} closeHref={params({ edit: null, sub: null })}
                   sameClassLessons={all.filter((l) => l.day === edit.day && l.classIds.some((c) => edit.classIds.includes(c)))}
                   teachers={(teachersAll as Row[]).map((t) => ({ id: t.id as string, name: t.name as string }))}
                   rooms={(roomsAll as Row[]).map((r) => ({ id: r.id as string, name: r.name as string }))}
-                  times={times} showSub={sp.sub === "1"} subQuery={str(sp.sq)} onlySubject={sp.ssub === "1"}
+                  times={times} showSub={sp.sub === "1"} subQuery={str(sp.sq)} onlySubject={sp.ssub === "1"} pick={str(sp.pick)}
+                  versionState={version === "published" ? "published" : "draft"}
                 />
               ) : (
                 <Card><p className="text-sm text-muted">לחצו על שיעור כדי לערוך אותו: שינוי מורה, שיבוץ מחליף, חדר, שעה, ביטול, נעילה או הערה.{mode === "day" ? " במחשב אפשר גם לגרור שיעור לשעה אחרת." : ""}</p></Card>

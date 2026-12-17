@@ -7,7 +7,7 @@ import { sql } from "@/lib/db";
 import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
 import { teacherNav } from "@/lib/nav";
 import { DECLINE_REASONS } from "@/lib/substitution";
-import { cancelAbsence, declineSubstitution } from "./actions";
+import { cancelAbsence, declineSubstitution, returnFromReserve } from "./actions";
 
 export default function TeacherHome({ searchParams }: PageProps<"/teacher">) {
   return (
@@ -60,7 +60,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
   const divs = (divisions as Row[]).map((d) => d.division_id as string);
 
   return (
-    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "מעבר לניהול בית הספר" } : undefined}>
+    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -76,6 +76,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
         {sp.denied && <p className="rounded-xl bg-danger-soft p-4 font-medium text-danger">אין לך הרשאה לאזור ההנהלה.</p>}
         {sp.reported === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">הדיווח התקבל בהצלחה. מערכת השעות תתעדכן באופן אוטומטי.</p>}
         {sp.reported === "late" && <p className="rounded-xl bg-warn-soft p-4 font-medium text-warn">הדיווח התקבל כדיווח מאוחר (אחרי 20:00). ההנהלה תטפל בו בעדכון ממוקד.</p>}
+        {sp.returned === "1" && <p role="status" className="rounded-xl bg-success-soft p-4 font-medium text-success">החזרה עודכנה. ימי המילואים שאחריה בוטלו.</p>}
         {sp.declined === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">ההנהלה קיבלה את ההסבר שלך ותמצא מחליף אחר.</p>}
         {typeof sp.declineErr === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-4 font-medium text-danger">{sp.declineErr}</p>}
         {subs.length > 0 && (
@@ -155,6 +156,14 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
                 </li>
               ))}
             </ul>
+          )}
+          {(absences as Row[]).some((a) => a.reason === "reserve") && (
+            <form action={returnFromReserve} className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-primary-soft p-3">
+              <label className="text-sm">חזרתי ממילואים. אני מלמד/ת שוב מתאריך
+                <input type="date" name="from" defaultValue={nextSchoolDay()} min={todayIL()} className={input + " !min-h-10"} />
+              </label>
+              <button className={btn + " !min-h-10 px-4 py-1"}>עדכון חזרה</button>
+            </form>
           )}
           <p className="mt-3 text-sm text-muted">דיווח עד 20:00 נכנס לחישוב הרגיל. אחרי השעה הזו הוא מסומן כדיווח מאוחר. היום הלימודים הבא: {formatDate(nextSchoolDay())}.</p>
         </Card>

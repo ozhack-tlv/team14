@@ -29,7 +29,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/vac
   const used = rows.filter((r) => r.status !== "rejected").length;
   const earliest = addDays(todayIL(), 7);
   return (
-    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "מעבר לניהול בית הספר" } : undefined}>
+    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <div className="mx-auto flex max-w-xl flex-col gap-5">
         <div>
           <h1 className="text-3xl font-bold">ימי בחירה</h1>

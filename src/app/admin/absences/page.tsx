@@ -62,7 +62,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/absen
   const chip = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-medium ${on ? "bg-primary text-white" : "border border-line hover:bg-bg"}`;
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "חזרה למערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h1 className="text-3xl font-bold">היעדרויות</h1><p className="text-muted">{formatDate(date)}</p></div>
@@ -82,7 +82,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/absen
           <Link href={`/admin/absences?${new URLSearchParams({ date, ...(division ? { division } : {}), ...(onlyOpen ? {} : { open: "1" }) })}`} className={chip(onlyOpen)}>רק ללא פתרון</Link>
           <form className="ms-auto flex gap-2">
             <input type="hidden" name="date" value={date} />
-            <input name="q" defaultValue={q} placeholder="חיפוש מורה" className={input + " max-w-40 py-1.5"} />
+            <input name="q" aria-label="חיפוש היעדרות לפי שם מורה" defaultValue={q} placeholder="חיפוש מורה" className={input + " max-w-40 py-1.5"} />
             <input type="date" name="date" defaultValue={date} className={input + " py-1.5"} aria-label="תאריך" />
             <button className={btnGhost + " py-1.5"}>הצגה</button>
           </form>
@@ -137,8 +137,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/absen
             <div className="flex items-end gap-3 text-sm">
               <label className="flex items-center gap-1"><input type="radio" name="hours" value="all" defaultChecked /> כל היום</label>
               <label className="flex items-center gap-1"><input type="radio" name="hours" value="range" /> שעות</label>
-              <select name="from" className={input + " w-16 px-2"} defaultValue={1}>{Array.from({ length: 11 }, (_, i) => <option key={i}>{i}</option>)}</select>–
-              <select name="to" className={input + " w-16 px-2"} defaultValue={10}>{Array.from({ length: 11 }, (_, i) => <option key={i}>{i}</option>)}</select>
+              <select name="from" aria-label="משעה" className={input + " w-16 px-2"} defaultValue={1}>{Array.from({ length: 11 }, (_, i) => <option key={i}>{i}</option>)}</select>–
+              <select name="to" aria-label="עד שעה" className={input + " w-16 px-2"} defaultValue={10}>{Array.from({ length: 11 }, (_, i) => <option key={i}>{i}</option>)}</select>
             </div>
             <button className={btn + " w-fit"}>רישום היעדרות</button>
           </form>

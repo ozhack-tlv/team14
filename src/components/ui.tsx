@@ -14,7 +14,7 @@ export function Shell({
       <header className="sticky top-0 z-20 border-b border-line bg-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-0 px-4 sm:h-[68px] sm:flex-nowrap">
           <div className="flex h-14 items-center sm:h-auto"><Logo /></div>
-          {nav && <nav aria-label="ניווט ראשי" className="order-last -mx-4 flex h-12 w-[calc(100%+2rem)] overflow-x-auto border-t border-line px-3 sm:order-none sm:mx-0 sm:h-full sm:w-auto sm:flex-1 sm:justify-center sm:border-0 sm:px-0">
+          {nav && <nav aria-label="ניווט ראשי" className="order-last -mx-4 flex w-[calc(100%+2rem)] flex-wrap justify-center border-t border-line px-2 sm:order-none sm:mx-0 sm:h-full sm:w-auto sm:flex-1 sm:flex-nowrap sm:border-0 sm:px-0">
             {nav?.map((n) => <NavLink key={n.href} href={n.href} root={n.href === "/admin" || n.href === "/teacher"}>{n.label}</NavLink>)}
           </nav>}
           <div className="ms-auto flex items-center gap-3">
@@ -51,7 +51,7 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof tone
 }
 
 export function DivisionBadge({ id }: { id: "middle" | "high" }) {
-  return <Badge tone={id === "middle" ? "warn" : "primary"}>{id === "middle" ? "חטיבת ביניים" : "חטיבה עליונה"}</Badge>;
+  return <Badge tone={id === "middle" ? "warn" : "primary"}><span className="whitespace-nowrap">{id === "middle" ? "חטיבת ביניים" : "חטיבה עליונה"}</span></Badge>;
 }
 
 export const btn = "inline-flex items-center justify-center rounded-xl bg-primary min-h-12 px-5 py-2.5 font-semibold text-white transition hover:opacity-90 active:scale-[0.98] disabled:opacity-50";

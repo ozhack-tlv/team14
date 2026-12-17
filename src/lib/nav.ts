@@ -11,4 +11,5 @@ export const adminNav = [
   { href: "/admin/schedules", label: "מערכות שעות" },
   { href: "/admin/absences", label: "היעדרויות" },
   { href: "/admin/teachers", label: "מורים" },
+  { href: "/admin/settings", label: "הגדרות" },
 ];

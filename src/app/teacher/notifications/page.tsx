@@ -22,7 +22,7 @@ async function Content() {
   const items = (await sql`select id, title, body, created_at, read_at from notifications
     where teacher_id = ${user.teacherId} order by created_at desc limit 50`) as Record<string, unknown>[];
   return (
-    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "מעבר לניהול בית הספר" } : undefined}>
+    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <div className="flex flex-col gap-5">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold">עדכונים</h1>

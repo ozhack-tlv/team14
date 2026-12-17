@@ -15,7 +15,7 @@ export async function recompute(formData: FormData) {
   if (!validDate(date)) redirect("/admin");
   await computeDraft(date);
   revalidatePath("/admin");
-  redirect(`/admin?date=${date}`);
+  redirect(`/admin?date=${date}&computed=1`);
 }
 
 export async function publish(formData: FormData) {
@@ -34,7 +34,8 @@ export async function savePolicy(formData: FormData) {
   const maxPeriod = Math.min(10, Math.max(1, Number(formData.get("max_period")) || 7));
   await sql`update division_policies set allow_substitution = ${on("sub")}, allow_early_release = ${on("early")},
             allow_late_start = ${on("late")}, max_period = ${maxPeriod}, updated_at = now() where division_id = ${division}`;
-  revalidatePath("/admin");
+  revalidatePath("/admin/settings");
+  redirect("/admin/settings?saved=1");
 }
 
 // ---------- lesson editing ----------

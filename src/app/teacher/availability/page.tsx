@@ -28,7 +28,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher/ava
   const b = new Set((blocked as { day: number; period: number }[]).map((x) => `${x.day}:${x.period}`));
   const t = new Set((teaching as { day: number; period: number }[]).map((x) => `${x.day}:${x.period}`));
   return (
-    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "מעבר לניהול בית הספר" } : undefined}>
+    <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
       <form action={saveAvailability} className="flex flex-col gap-5">
         <div>
           <h1 className="text-3xl font-bold">זמינות</h1>

@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "@/lib/db";
 import { dayIndex } from "@/lib/dates";
 import { loadEngineInput } from "./load";
-import { ensureWorkingVersion, placedFromRows } from "./edit";
+import { placedFromRows } from "./edit";
 
 type Row = Record<string, unknown>;
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : typeof v === "string" ? (v.replace(/[{}"]/g, "").split(",").filter(Boolean) as T[]) : []);
@@ -38,7 +38,7 @@ export async function boardLessons(opts: { date?: string; week?: boolean }): Pro
   if (opts.week || !opts.date) return { lessons, version: "regular" };
 
   const [v] = await sql`select id, status from schedule_versions where date = ${opts.date} and status in ('published','draft')
-                        order by (status = 'published') desc, id desc limit 1`;
+                        order by id desc limit 1`;
   if (!v) return { lessons, version: "regular" };
   const [daily, teachers, rooms] = await Promise.all([
     sql`select lesson_id, teacher_id, room_id, period, status, note, explanation from daily_lessons where version_id = ${v.id as number}`,
@@ -66,9 +66,10 @@ export type Candidate = { teacherId: string; name: string; score: number; availa
 
 /** Rule-based ranking of substitute teachers for one lesson on one date. No AI. */
 export async function rankSubstitutes(date: string, lessonId: string): Promise<{ candidates: Candidate[]; blocked: string | null }> {
-  const wv = await ensureWorkingVersion(date);
+  // Read-only: looking at candidates must not create a draft. No working version yet = the regular timetable.
+  const [wv] = (await sql`select id from schedule_versions where date = ${date} and status in ('published','draft') order by id desc limit 1`) as Row[];
   const input = await loadEngineInput(date);
-  const rows = (await sql`select lesson_id, teacher_id, room_id, period, original_period, status, note from daily_lessons where version_id = ${wv.id}`) as Row[];
+  const rows = wv ? ((await sql`select lesson_id, teacher_id, room_id, period, original_period, status, note from daily_lessons where version_id = ${wv.id as number}`) as Row[]) : [];
   const placed = placedFromRows(input, rows.map((r) => ({
     lessonId: r.lesson_id as string, teacherId: r.teacher_id as string | null, roomId: r.room_id as string | null, period: r.period as number | null,
     originalPeriod: r.original_period as number, status: r.status as "regular", note: r.note as string | null,
@@ -82,7 +83,7 @@ export async function rankSubstitutes(date: string, lessonId: string): Promise<{
   const [knowClass, subsLoad] = await Promise.all([
     sql`select distinct l.teacher_id from lessons l join lesson_classes lc on lc.lesson_id = l.id
         where lc.class_id = any(${lesson.classIds}::text[]) and l.teacher_id is not null`,
-    sql`select teacher_id, count(*)::int as n from daily_lessons where version_id = ${wv.id} and status = 'substitute' group by teacher_id`,
+    wv ? sql`select teacher_id, count(*)::int as n from daily_lessons where version_id = ${wv.id as number} and status = 'substitute' group by teacher_id` : Promise.resolve([]),
   ]);
   const knows = new Set((knowClass as Row[]).map((r) => r.teacher_id as string));
   const load = new Map((subsLoad as Row[]).map((r) => [r.teacher_id as string, r.n as number]));

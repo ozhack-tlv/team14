@@ -35,11 +35,11 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/teach
     from teachers t join app_users u on u.teacher_id = t.id
     where ${q} = '' or t.full_name ilike ${"%" + q + "%"} order by t.active desc, t.full_name`) as Row[];
   return (
-    <Shell nav={adminNav} who={me.name} switchTo={{ href: "/teacher", label: "חזרה למערכת האישית שלי" }} wide>
+    <Shell nav={adminNav} who={me.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h1 className="text-3xl font-bold">ניהול מורים</h1><p className="text-muted">{teachers.length} מורים. מורה לא צריך לפתוח חשבון בעצמו.</p></div>
-          <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="חיפוש מורה" className={input + " py-1.5"} /><button className={btnGhost + " py-1.5"}>חיפוש</button></form>
+          <form className="flex gap-2"><input name="q" aria-label="חיפוש מורה לפי שם" defaultValue={q} placeholder="חיפוש מורה" className={input + " py-1.5"} /><button className={btnGhost + " py-1.5"}>חיפוש</button></form>
         </div>
         {typeof sp.msg === "string" && <p className="rounded-xl bg-success-soft p-3 font-medium text-success">{sp.msg}</p>}
         {typeof sp.err === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-3 font-medium text-danger">{sp.err}</p>}
@@ -87,8 +87,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/teach
                       <form action={setSickDays} className="flex items-center gap-1.5">
                         <input type="hidden" name="teacherId" value={t.id as string} />
                         <span className={(t.sick_used as number) > (t.sick_allowed as number) ? "font-bold text-danger" : ""}>{t.sick_used as number}</span> /
-                        <input name="days" type="number" min={0} max={365} step={0.5} defaultValue={t.sick_allowed as number} aria-label="ימי מחלה מותרים" className={input + " !min-h-9 !w-20 !py-1"} />
-                        <button className={btnGhost + " px-3 py-1 text-xs"}>שמירה</button>
+                        <input name="days" type="number" min={0} max={365} step={0.5} defaultValue={t.sick_allowed as number} aria-label={`ימי מחלה מותרים ל${t.full_name as string}`} className={input + " !min-h-9 !w-20 !py-1"} />
+                        <button className={btnGhost + " px-3 py-1 text-xs"} aria-label={`שמירת ימי מחלה ל${t.full_name as string}`}>שמירה</button>
                       </form>
                     </td>
                     <td className="p-3">{t.vac_used as number} / 2</td>

@@ -22,10 +22,9 @@ export type EditResult = { ok: true; message: string } | { ok: false; errors: st
 
 /** The version being edited for a date: the published one (changes apply immediately) or a draft. */
 export async function ensureWorkingVersion(date: string): Promise<{ id: number; status: "draft" | "published" }> {
-  const [p] = await sql`select id from schedule_versions where date = ${date} and status = 'published' order by id desc limit 1`;
-  if (p) return { id: p.id as number, status: "published" };
-  const [d] = await sql`select id from schedule_versions where date = ${date} and status = 'draft' order by id desc limit 1`;
-  if (d) return { id: d.id as number, status: "draft" };
+  // The newest version of the day: a draft computed after publishing is where new edits belong.
+  const [v] = await sql`select id, status from schedule_versions where date = ${date} and status in ('published','draft') order by id desc limit 1`;
+  if (v) return { id: v.id as number, status: v.status as "draft" | "published" };
   const { versionId } = await computeDraft(date, { optimize: false });
   return { id: versionId, status: "draft" };
 }

@@ -1,178 +1,212 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Card, DivisionBadge, Empty, Shell, Skeleton, StatStrip, btn, btnGhost, input } from "@/components/ui";
+import { Badge, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/components/ui";
 import { sql } from "@/lib/db";
-import { formatDate, isSchoolDay, nextSchoolDay } from "@/lib/dates";
+import { formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { adminNav } from "@/lib/nav";
 import { requireAdmin } from "@/lib/auth";
-import { versionRows } from "@/lib/schedule/run";
+import { versionRows, type ViewRow } from "@/lib/schedule/run";
+import { classifyRow, dayCounts, dayState } from "@/lib/schedule/dashboard";
 import { markDeclineHandled } from "./people-actions";
-import { ResultView } from "./ResultView";
-import { publish, recompute, savePolicy } from "./actions";
+import { publish, recompute } from "./actions";
 
 export default function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
-    <Suspense fallback={<Shell nav={adminNav}><Skeleton /></Shell>}>
+    <Suspense fallback={<Shell nav={adminNav} wide><Skeleton /></Shell>}>
       <Dashboard searchParams={searchParams} />
     </Suspense>
   );
 }
 
 type R = Record<string, unknown>;
-const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
+type Todo = {
+  key: string; period: number; time: string; classes: string; subject: string; problem: string;
+  divisions: string[]; open: boolean; href: string; action: string; declineId?: number;
+};
+
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
 async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await connection();
   const user = await requireAdmin();
   const sp = await searchParams;
-  const dateParam = typeof sp.date === "string" ? sp.date : "";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : nextSchoolDay();
+  const today = todayIL();
+  const next = nextSchoolDay();
+  const dateParam = str(sp.date);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : next;
+  const div = str(sp.div) === "middle" || str(sp.div) === "high" ? str(sp.div) : "";
+  const showAll = sp.show === "all";
 
-  const [policies, absences, versions, classes] = await Promise.all([
-    sql`select * from division_policies order by division_id desc`,
-    sql`select a.id, a.period_from, a.period_to, a.reason, t.full_name as name from absences a join teachers t on t.id = a.teacher_id
-        where a.date = ${date} and a.status = 'active' order by t.full_name`,
-    sql`select id, status, summary from schedule_versions where date = ${date} and status in ('draft','published') order by id desc limit 1`,
-    sql`select c.id, g.division_id from classes c join grades g on g.id = c.grade_id`,
+  const [absences, versions, bells, declines] = await Promise.all([
+    sql`select a.teacher_id, a.period_from, a.period_to from absences a where a.date = ${date} and a.status = 'active'`,
+    sql`select id, status, summary, created_at, updated_at, published_at from schedule_versions
+        where date = ${date} and status in ('draft','published') order by id desc limit 1`,
+    sql`select period, starts as s, ends as e from bell_times`,
+    sql`select x.id, x.teacher_id, x.lesson_id, x.period, x.subject, x.class_names, x.reason, t.full_name as name
+        from substitution_declines x join teachers t on t.id = x.teacher_id where x.status = 'open' and x.date = ${date}`,
   ]);
-  const declines = (await sql`select x.id, x.teacher_id, x.lesson_id, x.date::text as date, x.period, x.subject, x.class_names, x.reason, x.note, t.full_name as name
-    from substitution_declines x join teachers t on t.id = x.teacher_id where x.status = 'open' order by x.date, x.period`) as R[];
+  const time = new Map((bells as R[]).map((b) => [b.period as number, `${b.s}–${b.e}`]));
   const version = versions[0] as R | undefined;
-  const rows = version ? await versionRows(version.id as number) : [];
-  const unresolved = rows.filter((r) => r.status === "cancelled");
-  const summary = (version?.summary ?? {}) as Record<string, number | string>;
-  const violations = Number(summary.violations ?? 0);
-  const published = version?.status === "published";
-  const ready = absences.length === 0 || (published && violations === 0);
-  const classDivision = Object.fromEntries((classes as R[]).map((c) => [c.id as string, c.division_id as "middle" | "high"]));
+  const rows: ViewRow[] = version ? await versionRows(version.id as number) : [];
+  const absentTeachers = new Set((absences as R[]).map((a) => a.teacher_id as string)).size;
+
+  // Lessons of absent teachers that nobody has handled yet (no working version for the day).
+  const affected = !version && absences.length
+    ? ((await sql`
+        select l.id, l.period, s.name as subject, string_agg(distinct c.name, ', ') as classes, (array_agg(c.id))[1] as class_id,
+               array_agg(distinct g.division_id) as divisions
+        from absences a join lessons l on l.teacher_id = a.teacher_id and l.is_active and l.day = extract(dow from ${date}::date)
+          and l.period between a.period_from and a.period_to
+        join subjects s on s.id = l.subject_id join lesson_classes lc on lc.lesson_id = l.id
+        join classes c on c.id = lc.class_id join grades g on g.id = c.grade_id
+        where a.date = ${date} and a.status = 'active' group by l.id, s.name order by l.period`) as R[])
+    : [];
+
+  const lessonHref = (lessonId: string, classId: string, sub: boolean) =>
+    `/admin/schedules?view=class&mode=day&date=${date}&id=${classId}&edit=${lessonId}${sub ? "&sub=1" : ""}`;
+
+  const todos: Todo[] = [
+    ...(declines as R[]).map((d) => ({
+      key: `d${d.id}`, period: d.period as number, time: time.get(d.period as number) ?? "", classes: d.class_names as string,
+      subject: d.subject as string, problem: `${d.name} לא יכול/ה למלא מקום (${d.reason})`, divisions: [], open: true,
+      href: `/admin/schedules?view=teacher&mode=day&date=${date}&id=${d.teacher_id}&edit=${d.lesson_id}&sub=1`, action: "בחירת מחליף אחר",
+      declineId: d.id as number,
+    })),
+    ...affected.map((l) => ({
+      key: `a${l.id}`, period: l.period as number, time: time.get(l.period as number) ?? "", classes: l.classes as string,
+      subject: l.subject as string, problem: "המורה נעדר/ת, אין עדיין פתרון", divisions: (l.divisions as string[]) ?? [], open: true,
+      href: lessonHref(l.id as string, l.class_id as string, true), action: "בחירת מחליף",
+    })),
+    ...rows.flatMap((r) => {
+      const k = classifyRow(r);
+      if (!k) return [];
+      const p = r.period ?? r.originalPeriod;
+      return [{
+        key: `r${r.lessonId}`, period: p, time: time.get(p) ?? "", classes: r.classNames.join(", "), subject: r.subject, problem: k.problem,
+        divisions: r.divisionIds, open: k.open, href: lessonHref(r.lessonId, r.classIds[0], k.open), action: k.open ? "בחירת מחליף" : "צפייה בשיעור",
+      }];
+    }),
+  ].sort((a, b) => Number(b.open) - Number(a.open) || a.period - b.period);
+
+  const vStatus = (version?.status as "draft" | "published" | undefined) ?? null;
+  const violations = Number((version?.summary as R | undefined)?.violations ?? 0);
+  const { open: openCount, handled: handledCount, pending: pendingPublish } = dayCounts({ rows, affected: affected.length, declines: declines.length, versionStatus: vStatus });
+  const state = dayState({ versionStatus: vStatus, absences: absences.length, open: openCount, violations });
+  const visible = todos.filter((t) => (showAll || t.open) && (!div || t.divisions.length === 0 || t.divisions.includes(div)));
+  const link = (q: Record<string, string>) => `/admin?${new URLSearchParams({ date, ...(div ? { div } : {}), ...(showAll ? { show: "all" } : {}), ...q })}`;
+  const chip = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-semibold ${on ? "bg-primary text-white" : "border border-line bg-card hover:border-primary"}`;
 
   return (
-    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "חזרה למערכת האישית שלי" }} wide>
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+    <Shell nav={adminNav} who={user.name} switchTo={{ href: "/teacher", label: "המערכת האישית שלי" }} wide>
+      <div className="flex flex-col gap-4">
+        {/* 1. Which day, and what state it is in */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">לוח בקרה</h1>
-            <p className="text-muted">{formatDate(date)} · פרסום מתוכנן ב-21:30</p>
+            <h1 className="text-2xl font-bold sm:text-3xl">{weekdayName(date)} · {formatShort(date)}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+              <Badge tone={state.tone}>{state.label}</Badge>
+              {version && <span>עודכן {formatStamp(version.updated_at as string)}</span>}
+              {version?.published_at ? <span>· פורסם {formatStamp(version.published_at as string)}</span> : version ? <span>· הפרסום לתלמידים מתוכנן ל-21:30, ידנית</span> : null}
+            </p>
           </div>
-          <form className="flex items-end gap-2">
-            <label className="text-sm text-muted">תאריך
-              <input type="date" name="date" defaultValue={date} className={input} />
-            </label>
-            <button className={btnGhost}>הצגה</button>
-          </form>
+          <nav aria-label="בחירת יום" className="flex flex-wrap items-center gap-2">
+            {isSchoolDay(today) && <Link href={`/admin?date=${today}`} className={chip(date === today)}>היום</Link>}
+            <Link href={`/admin?date=${next}`} className={chip(date === next)}>יום הלימודים הבא</Link>
+            <form className="flex items-center gap-1.5">
+              <label className="sr-only" htmlFor="dash-date">תאריך אחר</label>
+              <input id="dash-date" type="date" name="date" defaultValue={date} className={input + " !min-h-9 !w-auto !py-1 text-sm"} />
+              <button className={btnGhost + " !min-h-9 px-3 py-1 text-sm"}>הצגה</button>
+            </form>
+          </nav>
         </div>
 
-        {sp.error && <p className="rounded-xl bg-danger-soft p-3 text-danger">{String(sp.error)}</p>}
-        {sp.published && <p className="rounded-xl bg-success-soft p-3 text-success">המערכת פורסמה לתלמידים ולמורים.</p>}
+        {typeof sp.error === "string" && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">{sp.error}</p>}
+        {sp.published && <p role="status" className="rounded-xl bg-success-soft p-3 text-success">המערכת פורסמה. תלמידים ומורים רואים אותה עכשיו.</p>}
+        {sp.computed && <p role="status" className="rounded-xl bg-success-soft p-3 text-success">נשמרה טיוטה עם הצעות לשיעורים הפתוחים. התלמידים לא רואים אותה עד הפרסום.</p>}
 
-        <Card className={ready ? "border-success/40 bg-success-soft" : "border-warn/40 bg-warn-soft"}>
-          {absences.length === 0 ? (
-            <p className="text-lg font-semibold text-success">המערכת למחר מוכנה. לא נדרשת פעולה נוספת.</p>
-          ) : published ? (
-            <p className="text-lg font-semibold text-success">המערכת המעודכנת פורסמה.</p>
-          ) : version ? (
-            <p className="text-lg font-semibold text-warn">יש טיוטה מוכנה לבדיקה ({unresolved.length} שיעורים מבוטלים ללא חלופה). אפשר לפרסם.</p>
-          ) : (
-            <p className="text-lg font-semibold text-warn">יש {absences.length} דיווחי היעדרות שעדיין לא חושבו.</p>
-          )}
-        </Card>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* 2. Four numbers, each opens its list */}
+        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card sm:grid-cols-4">
           {[
-            ["/admin/schedules", "צפייה במערכות שעות"],
-            ["/admin/absences", "היעדרויות ושיבוץ מחליף"],
-            ["/admin/teachers", "ניהול מורים"],
-          ].map(([href, label]) => (
-            <Link key={href} href={href} className="rounded-xl border border-line bg-card p-4 text-center font-semibold transition hover:border-primary hover:bg-primary-soft hover:text-primary">{label}</Link>
+            ["מורים נעדרים", absentTeachers, `/admin/absences?date=${date}`, "כל דיווח פעיל על היעדרות ביום הזה"],
+            ["דורשים טיפול", openCount, link({ show: "" }) + "#todo", "שיעורים בלי פתרון ובקשות של מחליפים"],
+            ["טופלו", handledCount, link({ show: "all" }) + "#todo", "מילוי מקום, הזזה או שינוי חדר, כולל שינויים ידניים"],
+            ["ממתינים לפרסום", pendingPublish, `/admin/changes?date=${date}`, "שינויים בטיוטה שהתלמידים עוד לא רואים"],
+          ].map(([label, n, href, help], i) => (
+            <Link key={label as string} href={href as string} title={help as string}
+              className={`block p-4 hover:bg-primary-soft ${i % 2 ? "border-s border-line" : ""} ${i > 1 ? "border-t border-line sm:border-t-0" : ""} ${i > 0 ? "sm:border-s" : ""}`}>
+              <dt className="text-sm text-muted">{label as string}</dt>
+              <dd className={`text-3xl font-bold ${label === "דורשים טיפול" && (n as number) > 0 ? "text-danger" : ""}`}>{n as number}</dd>
+            </Link>
           ))}
-        </div>
+        </dl>
 
-        {declines.length > 0 && (
-          <Card className="border-2 border-warn/40 bg-warn-soft">
-            <h2 className="mb-2 text-lg font-bold text-warn">מורים שביקשו לבטל מילוי מקום ({declines.length})</h2>
-            <ul className="flex flex-col gap-2">
-              {declines.map((d) => (
-                <li key={d.id as number} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-3">
-                  <p className="min-w-0">
-                    <strong>{d.name as string}</strong> · {formatDate(d.date as string)}, שעה {d.period as number} · {d.subject as string} {d.class_names as string}
-                    <span className="block text-sm text-muted">{d.reason as string}: {d.note as string}</span>
-                  </p>
+        {/* 3. Next action */}
+        {(absences.length > 0 || version) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card p-3">
+            {version?.status !== "published" && (
+              <form action={recompute}>
+                <input type="hidden" name="date" value={date} />
+                <button className={version ? btnGhost : btn}>{version ? "חישוב הצעות מחדש" : "הצעת פתרונות לשיעורים הפתוחים"}</button>
+              </form>
+            )}
+            {version?.status === "draft" && (
+              <form action={publish}>
+                <input type="hidden" name="date" value={date} /><input type="hidden" name="version" value={version.id as number} />
+                <button className={btn} disabled={violations > 0} aria-describedby="publish-help">פרסום לתלמידים ולמורים</button>
+              </form>
+            )}
+            <p id="publish-help" className="text-sm text-muted">
+              {version?.status === "published" ? "המערכת פורסמה. שינוי נוסף בשיעור יופיע לתלמידים מיד."
+                : version ? (violations > 0 ? "אי אפשר לפרסם: יש התנגשות בטיוטה. פתחו את השינויים ותקנו." : "הטיוטה נשמרה. התלמידים יראו אותה רק אחרי פרסום.")
+                : "החישוב מציע מחליפים והזזות ושומר טיוטה. שום דבר לא נשלח לפני פרסום."}
+            </p>
+          </div>
+        )}
+
+        {/* 4. The work list */}
+        <section id="todo" aria-labelledby="todo-h" className="rounded-2xl border border-line bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
+            <h2 id="todo-h" className="text-lg font-bold">{showAll ? "כל השינויים ביום" : "דורש טיפול"}</h2>
+            <div className="flex flex-wrap gap-1.5 text-sm">
+              <Link href={link({ show: "" })} className={chip(!showAll)}>פתוחים</Link>
+              <Link href={link({ show: "all" })} className={chip(showAll)}>הכול</Link>
+              <span className="mx-1 w-px bg-line" />
+              <Link href={link({ div: "" })} className={chip(!div)}>כל החטיבות</Link>
+              <Link href={link({ div: "middle" })} className={chip(div === "middle")}>ביניים</Link>
+              <Link href={link({ div: "high" })} className={chip(div === "high")}>עליונה</Link>
+            </div>
+          </div>
+          {visible.length === 0 ? (
+            <div className="p-3">
+              <Empty>{showAll ? "אין שינויים ביום הזה." : handledCount ? "הכול טופל. אפשר לעבור על השינויים בלשונית \"הכול\"." : "אין שיעורים שדורשים טיפול ביום הזה."}</Empty>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {visible.map((t) => (
+                <li key={t.key} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${t.open ? "border-s-4 border-danger" : ""}`}>
+                  <span className="w-24 shrink-0 text-sm"><strong>שעה {t.period}</strong><span dir="ltr" className="block text-xs text-muted">{t.time}</span></span>
+                  <span className="min-w-0 flex-1">
+                    <strong>{t.classes}</strong> · {t.subject}
+                    <span className={`block text-sm ${t.open ? "font-medium text-danger" : "text-muted"}`}>{t.open ? "⚠ " : "✓ "}{t.problem}</span>
+                  </span>
                   <span className="flex gap-2">
-                    <Link href={`/admin/schedules?view=teacher&mode=day&date=${d.date}&id=${d.teacher_id}&edit=${d.lesson_id}&sub=1`} className={btn + " min-h-10 px-4 py-1"}>שיבוץ מחליף אחר</Link>
-                    <form action={markDeclineHandled}><input type="hidden" name="id" value={d.id as number} /><button className={btnGhost + " min-h-10 px-4 py-1"}>טופל</button></form>
+                    <Link href={t.href} className={(t.open ? btn : btnGhost) + " !min-h-10 px-4 py-1 text-sm"}>{t.action}</Link>
+                    {t.declineId && (
+                      <form action={markDeclineHandled}><input type="hidden" name="id" value={t.declineId} />
+                        <button className={btnGhost + " !min-h-10 px-3 py-1 text-sm"} aria-label={`סימון הבקשה של שעה ${t.period} כטופלה`}>טופל</button>
+                      </form>
+                    )}
                   </span>
                 </li>
               ))}
             </ul>
-          </Card>
-        )}
-
-        <StatStrip items={[
-          ["מורים נעדרים", absences.length],
-          ["שיעורים מושפעים", Number(summary.absencesLessons ?? 0)],
-          ["שינויים שבוצעו", Number(summary.moved ?? 0) + Number(summary.substituted ?? 0)],
-          ["בוטלו ללא חלופה", unresolved.length],
-        ]} />
-
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">היעדרויות ל{formatDate(date)}</h2>
-          {absences.length === 0 ? <Empty>אין היעדרויות מדווחות.</Empty> : (
-            <ul className="divide-y divide-line">
-              {absences.map((a) => (
-                <li key={a.id as number} className="flex flex-wrap gap-2 py-2.5">
-                  <strong className="flex-1">{a.name as string}</strong>
-                  <span className="text-muted">{a.period_from === 0 && a.period_to === 10 ? "כל היום" : `שעות ${a.period_from}–${a.period_to}`} · {REASON[a.reason as string]}</span>
-                </li>
-              ))}
-            </ul>
           )}
-          <div className="mt-4 flex flex-wrap gap-3">
-            <form action={recompute}><input type="hidden" name="date" value={date} /><button className={btn}>הפעלת חישוב</button></form>
-            {version && version.status === "draft" && (
-              <form action={publish}>
-                <input type="hidden" name="date" value={date} /><input type="hidden" name="version" value={version.id as number} />
-                <button className={btn + " bg-success"} disabled={violations > 0}>פרסום המערכת</button>
-              </form>
-            )}
-          </div>
-          {version && (
-            <p className="mt-3 text-sm text-muted">
-              חישוב ב-{String(summary.computeMs)} מ״ס · {String(summary.method)} · בדיקת תקינות: {violations === 0 ? "עברה" : `${violations} הפרות`} · חלונות שנמנעו: {String(summary.windowsAvoided)}
-            </p>
-          )}
-        </Card>
-
-        {/* A separate policy per division */}
-        <div className="grid gap-4 md:grid-cols-2">
-          {policies.map((p) => (
-            <Card key={p.division_id as string}>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-bold">מדיניות: {p.division_id === "middle" ? "חטיבת ביניים" : "חטיבה עליונה"}</h2>
-                <DivisionBadge id={p.division_id as "middle" | "high"} />
-              </div>
-              <form action={savePolicy} className="flex flex-col gap-2.5">
-                <input type="hidden" name="division" value={p.division_id as string} />
-                <label className="flex items-center gap-2"><input type="checkbox" name="sub" defaultChecked={p.allow_substitution as boolean} /> מילוי מקום מותר</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="early" defaultChecked={p.allow_early_release as boolean} /> שחרור מוקדם מותר</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="late" defaultChecked={p.allow_late_start as boolean} /> התחלה מאוחרת מותרת</label>
-                <label className="flex items-center gap-2">שעה אחרונה מותרת <input type="number" name="max_period" min={1} max={10} defaultValue={p.max_period as number} className={input + " w-20"} /></label>
-                <button className={btnGhost + " w-fit"}>שמירה</button>
-              </form>
-              <p className="mt-2 text-xs text-muted">כללי מילוי המקום המדויקים טרם אושרו על ידי בית הספר, ולכן ניתנים לשינוי.</p>
-            </Card>
-          ))}
-        </div>
-
-        {unresolved.length > 0 && (
-          <Card className="border-danger/30">
-            <h2 className="mb-2 text-lg font-bold text-danger">בוטלו ללא חלופה ({unresolved.length})</h2>
-            <ul className="flex max-h-64 flex-col gap-1.5 overflow-auto text-sm">
-              {unresolved.map((u) => <li key={u.lessonId}>{u.explanation}</li>)}
-            </ul>
-          </Card>
-        )}
-        {version && <ResultView rows={rows} classDivision={classDivision} />}
+        </section>
+        <p className="text-sm text-muted">
+          כללי מילוי מקום לכל חטיבה נמצאים ב<Link href="/admin/settings" className="text-primary underline">הגדרות בית הספר</Link>.
+          {version && <> השוואה מלאה של לפני ואחרי: <Link href={`/admin/changes?date=${date}`} className="text-primary underline">פירוט השינויים</Link>.</>}
+        </p>
       </div>
     </Shell>
   );
