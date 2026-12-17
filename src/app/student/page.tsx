@@ -6,7 +6,7 @@ import { Badge, Card, DivisionBadge, Empty, Shell, Skeleton, btn, btnGhost } fro
 import { sql } from "@/lib/db";
 import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay } from "@/lib/dates";
 import { classDay, type DayLesson } from "@/lib/schedule/run";
-import { chooseClass } from "./actions";
+import { chooseClass, saveGroups } from "./actions";
 
 export default function StudentPage({ searchParams }: PageProps<"/student">) {
   return (
@@ -37,6 +37,11 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const isWeek = sp.d === "week";
   const isEvents = sp.d === "events";
   const picked = typeof sp.day === "string" && weekDates.includes(sp.day) ? sp.day : sp.d === "tomorrow" && weekDates.includes(tomorrow) ? tomorrow : today;
+  const groupRows = (await sql`
+    select g.id, g.name, g.kind, s.name as subject, t.full_name as teacher
+    from study_groups g join study_group_classes sc on sc.group_id = g.id and sc.class_id = ${cls.id as string}
+    left join subjects s on s.id = g.subject_id left join teachers t on t.id = g.teacher_id
+    where g.kind <> 'whole_class' order by g.kind, s.name, t.full_name`) as Row[];
   const slots = (await sql`select period, starts, ends from bell_times`) as Row[];
   const time = new Map(slots.map((s) => [s.period as number, s]));
 
@@ -60,11 +65,30 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
-            <Link href="/student/groups" className={btnGhost + " px-3 py-1.5"}>{selected.size ? `המגמות שלי (${selected.size})` : "בחירת מגמות"}</Link>
             <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={(isEvents ? btn : btnGhost) + " px-3 py-1.5"}>אירועי הערכה</Link>
             <Link href="/student?change=1" className={btnGhost + " px-3 py-1.5"}>החלפת כיתה</Link>
           </div>
         </div>
+        {groupRows.length > 0 && (
+          <details className="group rounded-xl border border-line bg-card">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 font-semibold text-primary">
+              <span>{selected.size ? `המגמות שלי (${selected.size})` : "+ הוספת מגמות והקבצות"}</span>
+              <span className="text-xs font-normal text-muted">לא חובה</span>
+            </summary>
+            <form action={saveGroups} className="flex flex-col gap-2 border-t border-line p-3">
+              <p className="text-sm text-muted">סמנו את המגמות וההקבצות שלכם כדי לראות רק אותן. בלי בחירה מוצגות כל הקבוצות.</p>
+              <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
+                {groupRows.map((g) => (
+                  <label key={g.id as string} className="flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-bg">
+                    <input type="checkbox" name="g" value={g.id as string} defaultChecked={selected.has(g.id as string)} className="mt-1.5 size-4" />
+                    <span><strong>{(g.subject as string) ?? g.name}</strong> <span className="text-sm text-muted">{g.teacher as string}</span></span>
+                  </label>
+                ))}
+              </div>
+              <button className={btn}>שמירה</button>
+            </form>
+          </details>
+        )}
         <nav aria-label="בחירת יום" className="flex gap-1.5">
           {weekDates.map((d, i) => (
             <Link key={d} href={`/student?day=${d}`} aria-current={!isWeek && !isEvents && d === picked ? "page" : undefined} className={tab(!isWeek && !isEvents && d === picked)}>
