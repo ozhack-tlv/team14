@@ -1,45 +1,20 @@
 import Link from "next/link";
 
-// Shared <OZ/> HACK look: the top bar with the logo and the terminal prompt.
-// Claude can replace this with the team's own branding.
-
-// The wordmark inline in a sentence (keeps "<OZ/> HACK" in order inside Hebrew text)
-export function Wordmark() {
+// SchoolFlow brand: an outlined cube with a serif wordmark.
+export function LogoMark({ size = 32 }: { size?: number }) {
   return (
-    <bdi dir="ltr" className="font-mono font-bold text-paper">
-      <span className="text-mint">&lt;</span>OZ<span className="text-mint">/&gt;</span> HACK
-    </bdi>
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden stroke="#302c34" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M16 3.5 27 9.5v13L16 28.5 5 22.5v-13z" />
+      <path d="M5 9.5 16 15.5 27 9.5M16 15.5v13" />
+    </svg>
   );
 }
 
-export function Logo() {
+export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href="/" dir="ltr" className="font-mono text-xl font-bold tracking-tight">
-      <span className="text-mint">&lt;</span>OZ<span className="text-mint">/&gt;</span>{" "}
-      HACK
+    <Link href={href} className="flex items-center gap-2.5">
+      <LogoMark />
+      <span dir="ltr" className="font-serif text-2xl font-bold tracking-tight">SchoolFlow</span>
     </Link>
-  );
-}
-
-export function TopBar({ path = "" }: { path?: string }) {
-  return (
-    <header className="flex items-center justify-between gap-4 border-b border-line px-6 py-4">
-      <Logo />
-      <p dir="ltr" className="hidden font-mono text-sm text-dim sm:block">
-        ~/amos-oz/cs{path} $ npm run dev
-      </p>
-    </header>
-  );
-}
-
-// A "// comment"-style section label, like on ozhack.dev
-export function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="font-mono text-sm tracking-[0.25em] text-mint">
-      <span dir="ltr" className="inline-block">
-        {"// "}
-        {children}
-      </span>
-    </p>
   );
 }

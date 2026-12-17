@@ -1,59 +1,29 @@
 import Link from "next/link";
-import { Label, TopBar } from "@/components/Brand";
-import { isDbConfigured } from "@/lib/db";
+import { LogoMark } from "@/components/Brand";
 
-// דף הבית של הצוות. Claude יחליף אותו באפליקציה שלכם.
+const entries = [
+  { href: "/student", title: "תלמידים", text: "בוחרים כיתה ורואים את המערכת. בלי התחברות.", cta: "למערכת שלי" },
+  { href: "/teacher", title: "מורים", text: "מערכת אישית, זמינות ודיווח על היעדרות.", cta: "כניסה למורים" },
+  { href: "/admin", title: "הנהלה", text: "מערכות שעות, שיבוץ מחליפים וניהול בית הספר.", cta: "כניסה להנהלה" },
+];
+
 export default function Home() {
   return (
-    <>
-      <TopBar />
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-16">
-        <section className="flex flex-col gap-4">
-          <Label>HELLO, WORLD</Label>
-          <h1 className="text-4xl font-bold leading-tight sm:text-5xl">
-            האתר של הצוות עלה לאוויר
-            <span className="cursor ms-2" aria-hidden />
-          </h1>
-          <p className="text-lg text-muted">
-            זה דף פתיחה זמני. ספרו ל-Claude איזו בעיה בבית הספר אתם פותרים,
-            ותנו לו להחליף את הדף הזה באפליקציה שלכם.
-          </p>
-        </section>
-
-        <section className="flex flex-col gap-4 border border-line p-6">
-          <Label>SYSTEM CHECK</Label>
-          <ul className="flex flex-col gap-2 font-mono text-sm">
-            <li>
-              <span dir="ltr" className="inline-block text-mint">[ OK ]</span> האתר עובד
-            </li>
-            <li>
-              {isDbConfigured ? (
-                <>
-                  <span dir="ltr" className="inline-block text-mint">[ OK ]</span> מסד הנתונים מחובר
-                </>
-              ) : (
-                <>
-                  <span dir="ltr" className="inline-block text-ember">[FAIL]</span> מסד הנתונים לא מוגדר, חסר
-                  הקובץ <bdi dir="ltr">.env.local</bdi>
-                </>
-              )}
-            </li>
-          </ul>
-          <Link
-            href="/guestbook"
-            className="mt-2 w-fit border border-mint px-5 py-2 font-mono text-mint transition hover:bg-mint hover:text-ink"
-          >
-            לספר האורחים של ההאקתון ←
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-10 px-4 py-14">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <LogoMark size={64} />
+        <h1 dir="ltr" className="font-serif text-5xl font-bold tracking-tight">SchoolFlow</h1>
+        <p className="text-xl text-muted">פחות התעסקות. יותר זמן.</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {entries.map((e) => (
+          <Link key={e.href} href={e.href} className="group flex flex-col gap-3 rounded-2xl border border-line bg-card p-6 shadow-sm transition hover:border-primary hover:shadow-md">
+            <h2 className="text-xl font-bold">{e.title}</h2>
+            <p className="flex-1 text-sm text-muted">{e.text}</p>
+            <span className="font-semibold text-primary">{e.cta} ←</span>
           </Link>
-        </section>
-
-        <p className="text-muted">
-          <span dir="ltr" className="font-mono text-dim">
-            {"//"}
-          </span>{" "}
-          הקוד שישנה את בית הספר.
-        </p>
-      </main>
-    </>
+        ))}
+      </div>
+    </main>
   );
 }

@@ -30,23 +30,31 @@
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* <OZ/> HACK brand colors (same as ozhack.dev). Use them as Tailwind classes:
-   bg-ink, text-paper, text-mint, border-line, text-muted, text-dim, bg-ember ... */
+/* SchoolFlow design system */
 @theme {
-  --color-ink: #0a0f0e;
-  --color-paper: #f4f4f0;
-  --color-mint: #2de1c2;
-  --color-ember: #ff8a3d;
-  --color-muted: #9db5af;
-  --color-dim: #3e5a54;
-  --color-line: #1e2e2a;
+  --color-bg: #f8f4ea;
+  --color-card: #fffdf8;
+  --color-fg: #302c34;
+  --color-primary: #695175;
+  --color-primary-soft: #eee6f2;
+  --color-muted: #5f5a64;
+  --color-line: #e4dccb;
+  --color-success: #2f6b4a;
+  --color-success-soft: #e3efe6;
+  --color-danger: #a3362f;
+  --color-danger-soft: #f7e4e1;
+  --color-warn: #8a5a12;
+  --color-warn-soft: #f6ead0;
   --font-sans: "Heebo", system-ui, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
+body { font-size: 17px; }
+:focus-visible { outline: 3px solid #695175; outline-offset: 2px; }
 
 body {
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font-family: var(--font-sans);
 }
 

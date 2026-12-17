@@ -50,3 +50,8 @@ next-env.d.ts
 
 # Team name written by the OZ HACK setup script
 .ozhack-team
+
+# real school data files (personal data): never commit
+/school-data/
+/import-data/
+*.schoolflow.zip
