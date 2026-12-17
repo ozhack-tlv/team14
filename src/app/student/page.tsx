@@ -6,6 +6,8 @@ import { Badge, Card, DivisionBadge, Empty, Shell, Skeleton, btn, btnGhost } fro
 import { sql } from "@/lib/db";
 import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { classDay, type DayLesson } from "@/lib/schedule/run";
+import { changeLabel, changeLabels, dayRange, studentDay, type StudentItem } from "@/lib/schedule/studentView";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { chooseClass, saveGroups } from "./actions";
 
 export default function StudentPage({ searchParams }: PageProps<"/student">) {
@@ -67,6 +69,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const tab = (on: boolean) => `flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl px-1 text-sm font-semibold transition ${on ? "bg-card text-primary shadow-sm" : "text-fg/70 hover:text-primary"}`;
   return (
     <Shell>
+      <AutoRefresh seconds={60} />
       <div className="mx-auto flex max-w-xl flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -143,63 +146,44 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   );
 }
 
-function DayCard({ date, lessons, external, time, selected, showDate }: {
+function DayCard({ lessons, external, time, selected }: {
   date: string; lessons: DayLesson[]; external: { period: number; subject: string }[]; time: Map<number, Row>; selected: Set<string>; showDate: boolean;
 }) {
-  // Parallel groups: if the student picked their groups, hide the sibling groups they don't attend.
-  const active = lessons.filter((l) => l.status !== "cancelled" && l.period !== null);
-  const byPeriod = new Map<number, DayLesson[]>();
-  for (const l of active) (byPeriod.get(l.period!) ?? byPeriod.set(l.period!, []).get(l.period!)!).push(l);
-  for (const [p, here] of byPeriod) {
-    if (!selected.size) break;
-    const mine = here.filter((l) => l.groupId && selected.has(l.groupId));
-    if (mine.length) byPeriod.set(p, [...mine, ...here.filter((l) => l.kind === "whole_class" && !mine.includes(l))]);
-  }
-  const cancelled = lessons.filter((l) => l.status === "cancelled");
-  const periods = [...new Set([...byPeriod.keys(), ...external.map((e) => e.period)])].filter((p) => p >= 1).sort((a, b) => a - b);
-  const start = periods.length ? (time.get(periods[0])?.starts as string) : null;
-  const end = periods.length ? (time.get(periods[periods.length - 1])?.ends as string) : null;
-  const changes = lessons.filter((l) => l.status !== "regular").length;
+  const day = studentDay(lessons, selected);
+  const extPeriods = external.map((e) => e.period);
+  const periods = [...new Set([...day.map((d) => d.period), ...extPeriods])].filter((p) => p >= 1).sort((a, b) => a - b);
+  const range = dayRange(day, extPeriods);
+  const changes = day.flatMap((d) => d.items.filter((i) => changeLabel(i, d.period))).length;
+  const cancelledCount = day.flatMap((d) => d.items.filter((i) => i.cancelled)).length;
 
   return (
     <Card className="flex flex-col gap-2 !p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-bold">{showDate ? formatDate(date) : "המערכת"}</h2>
-        {periods.length > 0 && (
-          <p className="text-sm text-muted">
-            <span dir="ltr" className="inline-block">{start}–{end}</span>
-            {changes > 0 && <> · <Badge tone="primary">{changes} שינויים</Badge></>}
-          </p>
-        )}
+        <h2 className="font-bold">המערכת</h2>
+        <p className="text-sm text-muted">
+          {range ? <span dir="ltr" className="inline-block">{time.get(range.first)?.starts as string}–{time.get(range.last)?.ends as string}</span> : "אין שיעורים"}
+          {changes > 0 && <> · <Badge tone="primary">{changes} שינויים</Badge></>}
+          {cancelledCount > 0 && <> · <Badge tone="danger">{cancelledCount} בוטלו</Badge></>}
+        </p>
       </div>
       {periods.length === 0 ? <Empty>אין לימודים ביום הזה.</Empty> : (
         <ul className="divide-y divide-line">
           {periods.map((p) => {
-            const here = byPeriod.get(p) ?? [];
+            const here = day.find((d) => d.period === p)?.items ?? [];
             const ext = external.filter((e) => e.period === p);
+            const changed = here.some((i) => changeLabel(i, p));
+            const allCancelled = here.length > 0 && here.every((i) => i.cancelled) && ext.length === 0;
+            const show = here.length > 3 ? here.slice(0, 2) : here;
             return (
-              <li key={p} className={`flex items-center gap-3 px-2 py-2 ${here.some((l) => l.status !== "regular") ? "border-s-4 border-primary bg-primary-soft" : ""}`}>
+              <li key={p} className={`flex items-center gap-3 px-2 py-2 ${allCancelled ? "border-s-4 border-danger bg-danger-soft" : changed ? "border-s-4 border-primary bg-primary-soft" : ""}`}>
                 <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft font-bold text-primary">{p}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-col gap-1.5">
-                    {(here.length > 3 ? here.slice(0, 2) : here).map((l, i) => (
-                      <p key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold">{l.subject}</span>
-                        {l.teacher && <span className="text-sm text-muted">{l.teacher}</span>}
-                        {l.room && <span className="text-xs text-muted">· {l.room}</span>}
-                        {l.status === "moved" && <Badge tone="primary">{p < l.originalPeriod ? "הוקדם" : "נדחה"} משעה {l.originalPeriod}</Badge>}
-                        {l.status === "substitute" && <Badge tone="warn">מילוי מקום</Badge>}
-                        {l.note && <span className="text-xs text-muted">({l.note})</span>}
-                      </p>
-                    ))}
+                    {show.map((l, i) => <LessonLine key={i} l={l} p={p} />)}
                     {here.length > 3 && (
                       <details className="text-sm">
                         <summary className="cursor-pointer font-medium text-primary">עוד {here.length - 2} קבוצות מקבילות</summary>
-                        <div className="mt-1 flex flex-col gap-1">
-                          {here.slice(2).map((l, i) => (
-                            <p key={i} className="flex flex-wrap items-center gap-x-2"><span className="font-semibold">{l.subject}</span>{l.teacher && <span className="text-muted">{l.teacher}</span>}{l.room && <span className="text-xs text-muted">· {l.room}</span>}</p>
-                          ))}
-                        </div>
+                        <div className="mt-1 flex flex-col gap-1">{here.slice(2).map((l, i) => <LessonLine key={i} l={l} p={p} />)}</div>
                       </details>
                     )}
                     {ext.map((e, i) => <p key={`e${i}`} className="text-sm text-muted">{e.subject} · מחוץ למערכת (חמד״ע)</p>)}
@@ -211,17 +195,20 @@ function DayCard({ date, lessons, external, time, selected, showDate }: {
           })}
         </ul>
       )}
-      {cancelled.length > 0 && (
-        <div className="rounded-xl bg-danger-soft p-3">
-          <h3 className="mb-1 text-sm font-bold text-danger">שיעורים שבוטלו</h3>
-          <ul className="flex flex-col gap-1 text-sm">
-            {cancelled.map((l, i) => (
-              <li key={i}><Badge tone="danger">בוטל</Badge> <span className="line-through">{l.subject}</span> <span className="text-muted">(שעה {l.originalPeriod})</span></li>
-            ))}
-          </ul>
-        </div>
-      )}
     </Card>
+  );
+}
+
+function LessonLine({ l, p }: { l: StudentItem; p: number }) {
+  const labels = changeLabels(l, p);
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={`font-semibold ${l.cancelled ? "text-danger line-through" : ""}`}>{l.subject}</span>
+      {!l.cancelled && l.teacher && <span className="text-sm text-muted">{l.teacher}</span>}
+      {!l.cancelled && l.room && <span className={`text-xs ${l.roomChanged ? "font-semibold text-primary" : "text-muted"}`}>· {l.roomChanged ? "חדר חדש: " : ""}{l.room}</span>}
+      {labels.map((label) => <Badge key={label.text} tone={label.tone}>{label.tone === "danger" ? "✕ " : ""}{label.text}</Badge>)}
+      {l.note && <span className="text-xs text-muted">({l.note})</span>}
+    </p>
   );
 }
 
@@ -249,16 +236,17 @@ function EventsList({ items }: { items: Row[] }) {
 }
 
 function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited<ReturnType<typeof classDay>>)[]; names: string[]; selected: Set<string> }) {
+  const views = new Map(days.map((d) => [d.date, studentDay(d.lessons, selected)]));
   const cell = (d: (typeof days)[number], p: number) => {
-    const here = d.lessons.filter((l) => l.status !== "cancelled" && l.period === p);
-    const mine = selected.size ? here.filter((l) => !l.groupId || selected.has(l.groupId)) : here;
-    const list = mine.length ? mine : here;
+    const items = views.get(d.date)!.find((x) => x.period === p)?.items ?? [];
     const ext = d.external.filter((e) => e.period === p);
-    const all = [...list.map((l) => ({ t: l.subject, c: l.status !== "regular" })), ...ext.map((e) => ({ t: e.subject, c: false }))];
-    const uniq = all.filter((x, i) => all.findIndex((y) => y.t === x.t) === i);
-    return uniq;
+    const all = [
+      ...items.map((l) => ({ t: l.subject, c: !l.cancelled && changeLabel(l, p) !== null, x: l.cancelled })),
+      ...ext.map((e) => ({ t: e.subject, c: false, x: false })),
+    ];
+    return all.filter((v, i) => all.findIndex((w) => w.t === v.t && w.x === v.x) === i);
   };
-  const periods = [...new Set(days.flatMap((d) => [...d.lessons.map((l) => l.period), ...d.external.map((e) => e.period)]))].filter((p): p is number => p !== null && p >= 1).sort((a, b) => a - b);
+  const periods = [...new Set(days.flatMap((d) => [...views.get(d.date)!.map((x) => x.period), ...d.external.map((e) => e.period)]))].filter((p) => p >= 1).sort((a, b) => a - b);
   return (
     <Card className="!p-2">
       <table className="w-full table-fixed border-collapse text-center text-[11px] leading-tight sm:text-sm">
@@ -274,11 +262,11 @@ function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited
                     const show = all.length > 2 ? all.slice(0, 1) : all;
                     return (
                       <>
-                        {show.map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                        {show.map((x, i) => <Cell key={i} x={x} />)}
                         {all.length > 2 && (
                           <details>
                             <summary className="cursor-pointer list-none text-primary underline">+{all.length - 1} מקבילים</summary>
-                            {all.slice(1).map((x, i) => <div key={i} className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>)}
+                            {all.slice(1).map((x, i) => <Cell key={i} x={x} />)}
                           </details>
                         )}
                       </>
@@ -292,6 +280,11 @@ function WeekGrid({ days, names, selected }: { days: ({ date: string } & Awaited
       </table>
     </Card>
   );
+}
+
+function Cell({ x }: { x: { t: string; c: boolean; x: boolean } }) {
+  if (x.x) return <div className="rounded bg-danger-soft font-semibold text-danger"><span className="line-through">{x.t}</span> <span className="no-underline">בוטל</span></div>;
+  return <div className={x.c ? "rounded bg-primary-soft font-semibold text-primary" : ""}>{x.t}</div>;
 }
 
 async function Picker({ grade, hasClass }: { grade?: string; hasClass: boolean }) {

@@ -7,6 +7,7 @@ import { sql } from "@/lib/db";
 import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
 import { teacherNav } from "@/lib/nav";
 import { DECLINE_REASONS } from "@/lib/substitution";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { cancelAbsence, declineSubstitution, returnFromReserve } from "./actions";
 
 export default function TeacherHome({ searchParams }: PageProps<"/teacher">) {
@@ -61,6 +62,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
 
   return (
     <Shell nav={teacherNav} who={user.name} switchTo={user.isAdmin ? { href: "/admin", label: "ניהול בית הספר" } : undefined}>
+      <AutoRefresh seconds={60} />
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>

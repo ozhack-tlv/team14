@@ -9,6 +9,7 @@ import { adminNav } from "@/lib/nav";
 import { boardLessons, type BoardLesson } from "@/lib/schedule/board";
 import { DragBoard, type PeriodRow } from "./DragBoard";
 import { EditPanel } from "./EditPanel";
+import { publish } from "../actions";
 
 export default function SchedulesPage({ searchParams }: PageProps<"/admin/schedules">) {
   return (
@@ -51,7 +52,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
   if (view === "room") matches = (roomsAll as Row[]).filter((r) => !q || (r.name as string).includes(q)).slice(0, 18).map((r) => ({ id: r.id as string, name: r.name as string }));
   if (view === "group") matches = ((await sql`select id, name from study_groups where kind <> 'whole_class' and (${q} = '' or name ilike ${"%" + q + "%"}) order by name limit 18`) as Row[]).map((g) => ({ id: g.id as string, name: g.name as string }));
 
-  const { lessons: all, version } = await boardLessons(mode === "week" ? { week: true } : { date });
+  const { lessons: all, version, versionId } = await boardLessons(mode === "week" ? { week: true } : { date });
   const mine = !id ? [] : all.filter((l) =>
     view === "class" ? l.classIds.includes(id)
     : view === "teacher" ? l.teacherId === id || l.originalTeacherId === id
@@ -99,6 +100,19 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
           </div>
         </div>
 
+        {mode === "day" && version === "draft" && versionId && (() => {
+          const pending = all.filter((l) => l.status !== "regular" || l.roomId !== l.originalRoomId).length;
+          return (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-warn/50 bg-warn-soft p-3">
+              <p className="font-semibold text-warn">⚠ טרם פורסם לתלמידים: {pending} שינויים ב{weekdayName(date)} {formatShort(date)} שמורים בטיוטה. התלמידים עדיין רואים את המערכת הקודמת.</p>
+              <form action={publish}>
+                <input type="hidden" name="date" value={date} /><input type="hidden" name="version" value={versionId} />
+                <input type="hidden" name="back" value={params({ msg: null, err: null })} />
+                <button className={btn + " !min-h-10 px-4 py-1"}>פרסום לתלמידים עכשיו</button>
+              </form>
+            </div>
+          );
+        })()}
         {typeof sp.msg === "string" && (
           <p role="status" className="rounded-xl bg-success-soft p-3 font-medium text-success">
             ✓ {sp.msg} {mode === "day" && (version === "published" ? "השינוי גלוי לתלמידים כבר עכשיו." : "נשמר בטיוטה. התלמידים יראו אותו אחרי הפרסום.")}

@@ -97,14 +97,14 @@ export async function versionRows(versionId: number): Promise<ViewRow[]> {
 
 export type DayLesson = {
   period: number | null; originalPeriod: number; subject: string; teacher: string | null; room: string | null;
-  status: LessonStatus; groupId: string | null; kind: string | null; note: string | null;
+  status: LessonStatus; groupId: string | null; kind: string | null; note: string | null; roomChanged?: boolean;
 };
 
 /** What a class sees on a date: the published version if any, else the regular timetable. */
 export async function classDay(classId: string, date: string, dayIdx: number) {
   const published = (await sql`
     select d.period, d.original_period, d.status, d.note, s.name as subject, t.full_name as teacher, r.name as room,
-           l.group_id, sg.kind
+           l.group_id, sg.kind, (d.room_id is distinct from l.room_id) as room_changed
     from daily_lessons d join schedule_versions v on v.id = d.version_id and v.date = ${date} and v.status = 'published'
     join lesson_classes lc on lc.lesson_id = d.lesson_id and lc.class_id = ${classId}
     join lessons l on l.id = d.lesson_id join subjects s on s.id = l.subject_id
@@ -125,6 +125,7 @@ export async function classDay(classId: string, date: string, dayIdx: number) {
     period: r.period as number | null, originalPeriod: r.original_period as number, subject: r.subject as string,
     teacher: r.teacher as string | null, room: r.room as string | null, status: r.status as LessonStatus,
     groupId: r.group_id as string | null, kind: r.kind as string | null, note: r.note as string | null,
+    roomChanged: r.room_changed === true,
   }));
   return { lessons, published: isPublished, external: external.map((e) => ({ period: e.period as number, subject: (e.subject as string) ?? 'חמד"ע' })) };
 }

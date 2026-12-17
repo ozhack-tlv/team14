@@ -9,13 +9,13 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : typeof v ==
 
 export type BoardLesson = {
   lessonId: string; day: number; subject: string; classIds: string[]; classNames: string[]; divisionIds: string[];
-  teacherId: string | null; teacher: string | null; originalTeacher: string | null; originalTeacherId: string | null; roomId: string | null; room: string | null;
+  teacherId: string | null; teacher: string | null; originalTeacher: string | null; originalTeacherId: string | null; roomId: string | null; originalRoomId: string | null; room: string | null;
   period: number | null; originalPeriod: number; status: "regular" | "moved" | "cancelled" | "substitute";
   note: string | null; locked: boolean; groupId: string | null; kind: string | null;
 };
 
 /** All lessons of one date (working version if there is one, else the regular timetable) or of the whole week. */
-export async function boardLessons(opts: { date?: string; week?: boolean }): Promise<{ lessons: BoardLesson[]; version: "published" | "draft" | "regular" }> {
+export async function boardLessons(opts: { date?: string; week?: boolean }): Promise<{ lessons: BoardLesson[]; version: "published" | "draft" | "regular"; versionId?: number }> {
   const day = opts.date ? dayIndex(opts.date) : -1;
   const base = (await sql`
     select l.id, l.day, l.period, l.locked, l.group_id, sg.kind, s.name as subject, l.teacher_id, t.full_name as teacher,
@@ -30,7 +30,7 @@ export async function boardLessons(opts: { date?: string; week?: boolean }): Pro
   const toLesson = (r: Row): BoardLesson => ({
     lessonId: r.id as string, day: r.day as number, subject: r.subject as string, classIds: arr<string>(r.class_ids),
     classNames: arr<string>(r.class_names), divisionIds: arr<string>(r.divisions), teacherId: r.teacher_id as string | null,
-    teacher: r.teacher as string | null, originalTeacher: r.teacher as string | null, originalTeacherId: r.teacher_id as string | null, roomId: r.room_id as string | null,
+    teacher: r.teacher as string | null, originalTeacher: r.teacher as string | null, originalTeacherId: r.teacher_id as string | null, roomId: r.room_id as string | null, originalRoomId: r.room_id as string | null,
     room: r.room as string | null, period: r.period as number, originalPeriod: r.period as number, status: "regular",
     note: null, locked: r.locked as boolean, groupId: r.group_id as string | null, kind: r.kind as string | null,
   });
@@ -59,7 +59,7 @@ export async function boardLessons(opts: { date?: string; week?: boolean }): Pro
     l.status = d.status as BoardLesson["status"];
     l.note = (d.note as string | null) || null;
   }
-  return { lessons, version: v.status as "published" | "draft" };
+  return { lessons, version: v.status as "published" | "draft", versionId: v.id as number };
 }
 
 export type Candidate = { teacherId: string; name: string; score: number; available: boolean; good: string[]; bad: string[] };

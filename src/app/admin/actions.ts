@@ -23,6 +23,14 @@ export async function publish(formData: FormData) {
   const date = String(formData.get("date"));
   const res = await publishVersion(Number(formData.get("version")));
   revalidatePath("/admin");
+  revalidatePath("/student");
+  const back = String(formData.get("back") ?? "");
+  if (back.startsWith("/admin/schedules?")) {
+    const u = new URLSearchParams(back.split("?")[1]);
+    u.delete("msg"); u.delete("err");
+    u.set(res.ok ? "msg" : "err", res.ok ? "המערכת פורסמה לתלמידים ולמורים." : res.error);
+    redirect(`/admin/schedules?${u.toString()}`);
+  }
   redirect(`/admin?date=${date}${res.ok ? "&published=1" : "&error=" + encodeURIComponent(res.error)}`);
 }
 
