@@ -80,7 +80,6 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
             ["/admin/schedules", "צפייה במערכות שעות"],
             ["/admin/absences", "היעדרויות ושיבוץ מחליף"],
             ["/admin/teachers", "ניהול מורים"],
-            ["/admin/simulation", "סימולציה"],
           ].map(([href, label]) => (
             <Link key={href} href={href} className="rounded-xl border border-line bg-card p-4 text-center font-semibold transition hover:border-primary hover:bg-primary-soft hover:text-primary">{label}</Link>
           ))}
@@ -113,7 +112,6 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
                 <button className={btn + " bg-success"} disabled={violations > 0}>פרסום המערכת</button>
               </form>
             )}
-            <Link href="/admin/simulation" className={btnGhost}>סימולציה (בלי לשמור)</Link>
           </div>
           {version && (
             <p className="mt-3 text-sm text-muted">
