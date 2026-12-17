@@ -38,14 +38,16 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
   const div = str(sp.div) === "middle" || str(sp.div) === "high" ? str(sp.div) : "";
   const showAll = sp.show === "all";
 
-  const [absences, versions, bells, declines] = await Promise.all([
+  const [absences, versions, bells, declines, requests] = await Promise.all([
     sql`select a.teacher_id, a.period_from, a.period_to from absences a where a.date = ${date} and a.status = 'active'`,
     sql`select id, status, summary, created_at, updated_at, published_at from schedule_versions
         where date = ${date} and status in ('draft','published') order by id desc limit 1`,
     sql`select period, starts as s, ends as e from bell_times`,
     sql`select x.id, x.teacher_id, x.lesson_id, x.period, x.subject, x.class_names, x.reason, t.full_name as name
         from substitution_declines x join teachers t on t.id = x.teacher_id where x.status = 'open' and x.date = ${date}`,
+    sql`select count(*)::int as n from school_events where status = 'pending' and date >= ${today}::date`,
   ]);
+  const waiting = (requests as R[])[0].n as number;
   const time = new Map((bells as R[]).map((b) => [b.period as number, `${b.s}–${b.e}`]));
   const version = versions[0] as R | undefined;
   const rows: ViewRow[] = version ? await versionRows(version.id as number) : [];
@@ -139,6 +141,11 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
         {typeof sp.error === "string" && <Notice tone="danger">{sp.error}</Notice>}
         {sp.published && <Notice tone="success">המערכת פורסמה. תלמידים ומורים רואים אותה עכשיו.</Notice>}
         {sp.computed && <Notice tone="success">נשמרה טיוטה עם הצעות לשיעורים הפתוחים. התלמידים לא רואים אותה עד הפרסום.</Notice>}
+        {waiting > 0 && (
+          <Notice tone="warn" action={<Link href="/admin/events" className={btnGhostSm}>לאישור</Link>}>
+            {waiting === 1 ? "מורה ביקש/ה להוסיף מבחן או מטלה, וזה מחכה לאישור שלך." : `${waiting} בקשות של מורים (מבחנים ומטלות) מחכות לאישור שלך.`}
+          </Notice>
+        )}
 
         {/* 2. Publishing state: one strip, the action on its end */}
         {nothing ? (

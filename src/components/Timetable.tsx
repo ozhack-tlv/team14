@@ -3,6 +3,7 @@ import { Empty, StateTag } from "@/components/ui";
 import { formatShort, weekdayName } from "@/lib/dates";
 import type { DayLesson } from "@/lib/schedule/run";
 import { changeLabels, dayRange, studentDay, type StudentItem } from "@/lib/schedule/studentView";
+import { EVENT_KINDS, eventWhen, visibleTo, type DayEvent } from "@/lib/eventKinds";
 
 // The student timetable: a day as a readable list, a week as a grid (wide) or per-day lists (phones).
 // Pure rendering, no data access, so it can be reused and checked with sample data.
@@ -10,16 +11,26 @@ type Row = Record<string, unknown>;
 export type Time = Map<number, Row>;
 const hhmm = (time: Time, p: number, k: "starts" | "ends") => (time.get(p)?.[k] as string | undefined)?.slice(0, 5) ?? "";
 
-export function DayView({ date, lessons, external, time, selected, published }: {
+export function DayView({ date, lessons, external, time, selected, published, events = [] }: {
   date: string; lessons: DayLesson[]; external: { period: number; subject: string }[]; time: Time; selected: Set<string>; published: string | null;
+  events?: DayEvent[];
 }) {
   const day = studentDay(lessons, selected);
+  const mine = visibleTo(events, selected);
+  const allDay = mine.filter((e) => !e.starts && e.period === null);
+  const timed = mine.filter((e) => e.starts && e.period === null);
+  const inPeriod = mine.filter((e) => e.period !== null);
   const extPeriods = external.map((e) => e.period);
-  const periods = [...new Set([...day.map((d) => d.period), ...extPeriods])].filter((p) => p >= 1).sort((a, b) => a - b);
+  const periods = [...new Set([...day.map((d) => d.period), ...extPeriods, ...inPeriod.map((e) => e.period!)])].filter((p) => p >= 1).sort((a, b) => a - b);
   const range = dayRange(day, extPeriods);
   const items = day.flatMap((d) => d.items.map((i) => ({ i, p: d.period })));
   const changes = items.filter(({ i, p }) => changeLabels(i, p).length > 0).length;
-  const cancelled = items.filter(({ i }) => i.cancelled).length;
+  const cancelled = items.filter(({ i }) => i.cancelled);
+  // Periods and timed events in one list, ordered by start time (an event can sit between two periods).
+  const rows = [
+    ...periods.map((p) => ({ at: hhmm(time, p, "starts") || String(p).padStart(2, "0"), p, e: null as DayEvent | null })),
+    ...timed.map((e) => ({ at: e.starts!, p: 0, e })),
+  ].sort((a, b) => a.at.localeCompare(b.at) || Number(!!a.e) - Number(!!b.e));
 
   return (
     <section aria-labelledby={`h-${date}`} className="overflow-hidden rounded-xl border border-line bg-card">
@@ -36,26 +47,43 @@ export function DayView({ date, lessons, external, time, selected, published }: 
           </dl>
         )}
       </div>
-      {cancelled > 0 && (
-        <p className="flex items-center gap-2 border-b border-line bg-danger-soft px-4 py-2 text-sm font-semibold text-danger">
-          <span aria-hidden>✕</span>{cancelled === 1 ? "שיעור אחד מבוטל היום" : `${cancelled} שיעורים מבוטלים היום`}
+      {cancelled.length > 0 && (
+        <p className="cancelled flex items-start gap-2 border-b border-danger/25 px-4 py-2.5 font-semibold text-danger">
+          <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-danger text-xs text-white">✕</span>
+          <span>{cancelled.length === 1 ? "שיעור מבוטל" : `${cancelled.length} שיעורים מבוטלים`}: {cancelled.map(({ i, p }) => `שעה ${p}, ${i.subject}`).join(" · ")}</span>
         </p>
       )}
-      {periods.length === 0 ? <div className="p-4"><Empty>אין שיעורים ביום הזה.</Empty></div> : (
+      {allDay.length > 0 && (
+        <ul className="flex flex-col gap-1.5 border-b border-line bg-primary-soft/50 px-4 py-2.5">
+          {allDay.map((e) => <li key={e.id}><EventLine e={e} /></li>)}
+        </ul>
+      )}
+      {rows.length === 0 ? <div className="p-4"><Empty>אין שיעורים ביום הזה.</Empty></div> : (
         <ol className="divide-y divide-line">
-          {periods.map((p) => {
+          {rows.map(({ p, e }) => {
+            if (e) return (
+              <li key={`ev${e.id}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 bg-success-soft/50 px-4 py-2.5">
+                <div className="flex flex-col items-center">
+                  <span aria-hidden className="grid size-8 place-items-center rounded-md bg-success text-sm font-bold text-white">{EVENT_KINDS[e.kind].icon}</span>
+                  <span dir="ltr" className="tnum mt-0.5 text-[11px] leading-tight text-muted">{e.starts}</span>
+                </div>
+                <div className="self-center"><EventLine e={e} /></div>
+              </li>
+            );
             const here = day.find((d) => d.period === p)?.items ?? [];
-            const ext = external.filter((e) => e.period === p);
-            const allCancelled = here.length > 0 && here.every((i) => i.cancelled) && ext.length === 0;
+            const ext = external.filter((x) => x.period === p);
+            const evs = inPeriod.filter((x) => x.period === p);
+            const allCancelled = here.length > 0 && here.every((i) => i.cancelled) && ext.length === 0 && evs.length === 0;
             const changed = here.some((i) => changeLabels(i, p).length > 0);
             const show = here.length > 3 ? here.slice(0, 2) : here;
             return (
-              <li key={p} className={`grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 px-4 py-2.5 ${allCancelled ? "hatch" : ""} ${changed && !allCancelled ? "bg-primary-soft/40" : ""}`}>
+              <li key={p} className={`grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 px-4 py-2.5 ${allCancelled ? "cancelled !ps-3" : ""} ${changed && !allCancelled ? "bg-primary-soft/40" : ""}`}>
                 <div className="flex flex-col items-center">
-                  <span className={`grid size-8 place-items-center rounded-md text-sm font-bold ${allCancelled ? "bg-card text-danger ring-1 ring-danger/40" : "bg-primary-soft text-primary-strong"}`}>{p}</span>
+                  <span className={`grid size-8 place-items-center rounded-md text-sm font-bold ${allCancelled ? "bg-danger text-white" : "bg-primary-soft text-primary-strong"}`}>{p}</span>
                   <span dir="ltr" className="tnum mt-0.5 text-[11px] leading-tight text-muted">{hhmm(time, p, "starts")}</span>
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5 self-center">
+                  {evs.map((x) => <EventLine key={`ev${x.id}`} e={x} inLesson />)}
                   {show.map((l, i) => <LessonLine key={i} l={l} p={p} />)}
                   {here.length > 3 && (
                     <details className="text-sm">
@@ -63,7 +91,7 @@ export function DayView({ date, lessons, external, time, selected, published }: 
                       <div className="mt-1.5 flex flex-col gap-1.5">{here.slice(2).map((l, i) => <LessonLine key={i} l={l} p={p} />)}</div>
                     </details>
                   )}
-                  {ext.map((e, i) => <p key={`e${i}`} className="text-sm text-muted">{e.subject}, מחוץ למערכת (חמד״ע)</p>)}
+                  {ext.map((x, i) => <p key={`x${i}`} className="text-sm text-muted">{x.subject}, מחוץ למערכת (חמד״ע)</p>)}
                 </div>
               </li>
             );
@@ -74,13 +102,33 @@ export function DayView({ date, lessons, external, time, selected, published }: 
   );
 }
 
+/** A test, assignment, extra lesson or event: its kind as icon + word, then what and where. */
+function EventLine({ e, inLesson }: { e: DayEvent; inLesson?: boolean }) {
+  const k = EVENT_KINDS[e.kind];
+  const when = e.period === null ? eventWhen(e) : "";
+  const meta = [e.room, e.teacher].filter(Boolean).join(", ");
+  return (
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${inLesson ? "rounded-md bg-primary-soft/70 px-2 py-1" : ""}`}>
+      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
+      <span className="font-semibold">{e.title}</span>
+      {(when || meta || e.details) && (
+        <span className="basis-full text-sm text-muted">
+          {when && <span dir="ltr" className="tnum inline-block">{when}</span>}
+          {meta && <span>{when ? ", " : ""}{meta}</span>}
+          {e.details && <span className="text-fg">{when || meta ? " · " : ""}{e.details}</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function LessonLine({ l, p }: { l: StudentItem; p: number }) {
   const labels = changeLabels(l, p);
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className={`font-semibold ${l.cancelled ? "text-danger line-through decoration-2" : ""}`}>{l.subject}</span>
+      <span className={`font-semibold ${l.cancelled ? "text-danger line-through decoration-1" : ""}`}>{l.subject}</span>
       {labels.map((label) => <StateTag key={label.text} state={label.state} text={label.text} />)}
-      {!l.cancelled && (
+      {l.cancelled ? <span className="basis-full text-sm font-medium text-danger">השיעור לא מתקיים</span> : (
         <span className="basis-full text-sm text-muted">
           {[l.teacher, l.room && (l.roomChanged ? `חדר חדש: ${l.room}` : l.room)].filter(Boolean).join(", ")}
           {l.note && <span className="text-fg"> ({l.note})</span>}
@@ -90,7 +138,7 @@ function LessonLine({ l, p }: { l: StudentItem; p: number }) {
   );
 }
 
-export type WeekDay = { date: string; lessons: DayLesson[]; external: { period: number; subject: string }[] };
+export type WeekDay = { date: string; lessons: DayLesson[]; external: { period: number; subject: string }[]; events?: DayEvent[] };
 type CellItem = { t: string; changed: boolean; cancelled: boolean };
 
 export function WeekView({ days, names, selected, time, weekDates }: { days: WeekDay[]; names: string[]; selected: Set<string>; time: Time; weekDates: string[] }) {
@@ -104,6 +152,8 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
     return all.filter((v, i) => all.findIndex((w) => w.t === v.t && w.cancelled === v.cancelled) === i);
   };
   const periods = [...new Set(days.flatMap((d) => [...views.get(d.date)!.map((x) => x.period), ...d.external.map((e) => e.period)]))].filter((p) => p >= 1).sort((a, b) => a - b);
+  const evs = new Map(days.map((d) => [d.date, visibleTo(d.events ?? [], selected)]));
+  const anyEvents = [...evs.values()].some((l) => l.length);
   return (
     <>
       <h2 className="sr-only">השבוע {formatShort(weekDates[0])} עד {formatShort(weekDates[5])}</h2>
@@ -118,6 +168,12 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
             </tr>
           </thead>
           <tbody>
+            {anyEvents && (
+              <tr className="border-t border-line bg-primary-soft/40">
+                <th scope="row" className="py-1.5 align-top text-xs font-semibold text-muted">מיוחד</th>
+                {days.map((d) => <td key={d.date} className="border-s border-line px-1.5 py-1.5 align-top">{evs.get(d.date)!.map((e) => <EventChip key={e.id} e={e} />)}</td>)}
+              </tr>
+            )}
             {periods.map((p) => (
               <tr key={p} className="border-t border-line">
                 <th scope="row" className="py-1.5 align-top"><span className="block font-bold">{p}</span><span dir="ltr" className="tnum block text-[11px] font-normal text-muted">{hhmm(time, p, "starts")}</span></th>
@@ -138,6 +194,7 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
                 <span dir={ps.length ? "ltr" : undefined} className="tnum text-xs font-normal text-muted">{ps.length ? `${hhmm(time, ps[0], "starts")}–${hhmm(time, ps[ps.length - 1], "ends")}` : "אין שיעורים"}</span>
               </Link>
               <ol className="divide-y divide-line text-sm">
+                {evs.get(d.date)!.length > 0 && <li className="flex flex-col gap-1 bg-primary-soft/40 px-3 py-1.5">{evs.get(d.date)!.map((e) => <EventChip key={e.id} e={e} />)}</li>}
                 {ps.map((p) => (
                   <li key={p} className="flex gap-3 px-3 py-1.5">
                     <span className="w-4 shrink-0 font-bold text-muted">{p}</span>
@@ -150,6 +207,16 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
         })}
       </div>
     </>
+  );
+}
+
+function EventChip({ e }: { e: DayEvent }) {
+  const k = EVENT_KINDS[e.kind];
+  return (
+    <div className="py-0.5 leading-tight">
+      <span className={`me-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 text-[11px] font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
+      <span className="font-semibold">{e.title}</span> <span dir="ltr" className="tnum inline-block text-xs text-muted">{eventWhen(e)}</span>
+    </div>
   );
 }
 
@@ -169,7 +236,7 @@ function CellList({ items }: { items: CellItem[] }) {
 }
 
 function CellItemView({ x }: { x: CellItem }) {
-  if (x.cancelled) return <div className="hatch rounded px-1 py-0.5 text-danger"><span className="font-semibold line-through">{x.t}</span> <span className="text-xs font-bold">✕ מבוטל</span></div>;
+  if (x.cancelled) return <div className="cancelled rounded px-1 py-0.5 text-danger"><span className="font-semibold line-through decoration-1">{x.t}</span> <span className="whitespace-nowrap rounded bg-danger px-1 text-xs font-bold text-white">✕ מבוטל</span></div>;
   if (x.changed) return <div className="rounded bg-primary-soft px-1 py-0.5 font-semibold text-primary-strong">{x.t} <span aria-hidden className="text-xs">●</span><span className="sr-only">(שונה)</span></div>;
   return <div className="px-1 py-0.5">{x.t}</div>;
 }

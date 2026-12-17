@@ -1,4 +1,5 @@
 import "server-only";
+import { MANUAL_PREFIX } from "./dashboard";
 import { sql } from "@/lib/db";
 import { dayIndex } from "@/lib/dates";
 import { loadEngineInput } from "./load";
@@ -12,6 +13,8 @@ export type BoardLesson = {
   teacherId: string | null; teacher: string | null; originalTeacher: string | null; originalTeacherId: string | null; roomId: string | null; originalRoomId: string | null; room: string | null;
   period: number | null; originalPeriod: number; status: "regular" | "moved" | "cancelled" | "substitute";
   note: string | null; locked: boolean; groupId: string | null; kind: string | null;
+  /** true when the admin changed this lesson by hand (e.g. chose to keep it cancelled) */
+  manual?: boolean;
 };
 
 /** All lessons of one date (working version if there is one, else the regular timetable) or of the whole week. */
@@ -58,6 +61,7 @@ export async function boardLessons(opts: { date?: string; week?: boolean }): Pro
     l.room = l.roomId ? rn.get(l.roomId) ?? null : null;
     l.status = d.status as BoardLesson["status"];
     l.note = (d.note as string | null) || null;
+    l.manual = String(d.explanation ?? "").startsWith(MANUAL_PREFIX);
   }
   return { lessons, version: v.status as "published" | "draft", versionId: v.id as number };
 }

@@ -12,10 +12,10 @@ export type Cell = {
 };
 export type PeriodRow = { period: number; time: string; cells: Cell[]; external?: string[] };
 
-// Same state language as the student view: icon + word, hatching for cancelled, dashed frame for unpublished.
+// Same state language as the student view: icon + word, red bar for cancelled, dashed frame for unpublished.
 const TAG: Record<Exclude<Cell["status"], "regular">, { icon: string; text: string; cls: string }> = {
   moved: { icon: "↕", text: "שעה אחרת", cls: "bg-primary-soft text-primary-strong" },
-  cancelled: { icon: "✕", text: "מבוטל", cls: "bg-danger-soft text-danger" },
+  cancelled: { icon: "✕", text: "מבוטל", cls: "bg-danger text-white" },
   substitute: { icon: "⇄", text: "מילוי מקום", cls: "bg-warn-soft text-warn" },
 };
 
@@ -78,10 +78,10 @@ function CellLink({ c, editable }: { c: Cell; editable: boolean }) {
       draggable={editable && !c.locked && c.status !== "cancelled"}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", c.lessonId)}
       aria-current={c.selected ? "true" : undefined}
-      className={`rounded-lg border px-2.5 py-1.5 text-sm transition-colors hover:border-primary ${c.status === "cancelled" ? "hatch border-danger/30" : "border-line bg-card"} ${c.draft ? "draft-frame" : ""} ${c.selected ? "!border-primary ring-2 ring-primary" : ""}`}
+      className={`rounded-lg border px-2.5 py-1.5 text-sm transition-colors hover:border-primary ${c.status === "cancelled" ? "cancelled border-danger/40" : "border-line bg-card"} ${c.draft ? "draft-frame" : ""} ${c.selected ? "!border-primary ring-2 ring-primary" : ""}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-        <strong className={c.status === "cancelled" ? "text-danger line-through decoration-2" : ""}>{c.subject}</strong>
+        <strong className={c.status === "cancelled" ? "text-danger line-through decoration-1" : ""}>{c.subject}</strong>
         <span className="flex flex-wrap gap-1">
           {c.status !== "regular" && <span className={`inline-flex items-center gap-0.5 rounded px-1.5 text-[11px] font-semibold ${TAG[c.status].cls}`}><span aria-hidden>{TAG[c.status].icon}</span>{c.status === "moved" && c.original ? `משעה ${c.original}` : TAG[c.status].text}</span>}
           {c.roomChanged && c.status !== "cancelled" && <span className="inline-flex items-center gap-0.5 rounded bg-primary-soft px-1.5 text-[11px] font-semibold text-primary-strong"><span aria-hidden>⌂</span>חדר אחר</span>}

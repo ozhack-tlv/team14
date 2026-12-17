@@ -33,7 +33,7 @@
 /* SchoolFlow design system
    Cream + smoked plum (client choice). One family (Heebo); hierarchy comes from weight and size.
    Lesson states never rely on colour alone: each has an icon, a word and a line style
-   (hatched = cancelled, dashed = not yet published). */
+   (red bar = cancelled, dashed = not yet published). */
 @theme {
   --color-bg: #f7f4ed;
   --color-card: #fffefa;
@@ -72,13 +72,16 @@ body {
 }
 h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+/* headings that receive focus programmatically (panel opened) need no ring */
+[tabindex="-1"]:focus-visible { outline: none; }
 ::selection { background: var(--color-primary-soft); }
 .tnum { font-variant-numeric: tabular-nums; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--color-primary); }
 
-/* Cancelled: diagonal hatching, readable without colour */
-.hatch {
-  background-image: repeating-linear-gradient(135deg, rgb(156 49 41 / 0.09) 0 6px, transparent 6px 12px);
+/* Cancelled: red fill with a thick red bar on the start edge, always together with the word "מבוטל" */
+.cancelled {
+  background-color: var(--color-danger-soft);
+  border-inline-start: 4px solid var(--color-danger);
 }
 /* Not yet published: dashed frame */
 .draft-frame { outline: 1.5px dashed var(--color-warn); outline-offset: -1.5px; }

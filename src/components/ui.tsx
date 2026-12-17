@@ -67,6 +67,7 @@ const tones = {
   primary: "bg-primary-soft text-primary-strong",
   success: "bg-success-soft text-success",
   danger: "bg-danger-soft text-danger",
+  dangerSolid: "bg-danger text-white",
   warn: "bg-warn-soft text-warn",
 };
 export type Tone = keyof typeof tones;
@@ -80,7 +81,7 @@ export function DivisionBadge({ id }: { id: "middle" | "high" }) {
 
 /** Lesson / change states. Each one has an icon and a word, so it never depends on colour. */
 export const STATES = {
-  cancelled: { icon: "✕", text: "מבוטל", tone: "danger" },
+  cancelled: { icon: "✕", text: "מבוטל", tone: "dangerSolid" },
   substitute: { icon: "⇄", text: "מילוי מקום", tone: "warn" },
   room: { icon: "⌂", text: "חדר אחר", tone: "primary" },
   moved: { icon: "↕", text: "שעה אחרת", tone: "primary" },
@@ -99,7 +100,9 @@ export const btnGhost = "inline-flex items-center justify-center gap-1.5 rounded
 export const btnSm = btn + " !min-h-9 !px-3 !py-1 text-sm";
 export const btnGhostSm = btnGhost + " !min-h-9 !px-3 !py-1 text-sm";
 export const btnDangerSm = btnGhost + " !min-h-9 !px-3 !py-1 text-sm text-danger hover:!border-danger hover:!text-danger";
-export const input = "w-full rounded-lg border border-line-strong/70 bg-card min-h-11 px-3 py-2 placeholder:text-muted/80 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25";
+/** A tappable choice (label wrapping a radio/checkbox). It lights up when chosen; the input itself can be sr-only. */
+export const choice = "flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg border border-line-strong/40 bg-card px-3 py-2 font-semibold transition-colors hover:border-primary has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-strong has-focus-visible:ring-2 has-focus-visible:ring-primary";
+export const input ="w-full rounded-lg border border-line-strong/70 bg-card min-h-11 px-3 py-2 placeholder:text-muted/80 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25";
 
 const noticeIcon = { info: "i", success: "✓", warn: "!", danger: "✕" } as const;
 const noticeTone = { info: "bg-primary-soft text-primary-strong", success: "bg-success-soft text-success", warn: "bg-warn-soft text-warn", danger: "bg-danger-soft text-danger" } as const;

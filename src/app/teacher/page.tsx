@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Badge, Card, Empty, Shell, Skeleton, btn, btnGhost, input } from "@/components/ui";
 import { requireTeacher } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
+import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
 import { teacherNav } from "@/lib/nav";
 import { DECLINE_REASONS } from "@/lib/substitution";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -39,7 +39,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
     left join teachers ot on ot.id = l.teacher_id left join rooms r on r.id = coalesce(dl.room_id, l.room_id)
     where dl.teacher_id = ${uid} and dl.status = 'substitute' and dl.period is not null
     order by v.date, dl.period`) as Row[];
-  const [divisions, lessons, absences, unread] = await Promise.all([
+  const y = schoolYear();
+  const [divisions, lessons, absences, unread, balance] = await Promise.all([
     sql`select division_id from teacher_divisions where teacher_id = ${uid}`,
     sql`
       select coalesce(d.period, l.period) as period, coalesce(d.status, 'regular') as status, s.name as subject,
@@ -57,7 +58,14 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
     sql`select id, to_char(date, 'YYYY-MM-DD') as date, period_from, period_to, reason from absences
         where teacher_id = ${uid} and status = 'active' and date >= ${todayIL()} order by date`,
     sql`select count(*)::int as n from notifications where teacher_id = ${uid} and read_at is null`,
+    // Same counting as the admin's teachers page: sick-day absences and choice days in this school year.
+    sql`select t.sick_days_allowed::float as allowed,
+               (select count(*)::int from absences a where a.teacher_id = t.id and a.reason = 'sick' and a.status = 'active' and a.date between ${y.from}::date and ${y.to}::date) as sick_used,
+               (select count(*)::int from vacation_requests v where v.teacher_id = t.id and v.status in ('pending','approved') and v.date between ${y.from}::date and ${y.to}::date) as vac_used
+        from teachers t where t.id = ${uid}`,
   ]);
+  const bal = (balance as Row[])[0] ?? { allowed: 0, sick_used: 0, vac_used: 0 };
+  const sickLeft = (bal.allowed as number) - (bal.sick_used as number);
   const divs = (divisions as Row[]).map((d) => d.division_id as string);
 
   return (
@@ -72,8 +80,25 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
               {divs.map((d) => <span key={d} className="ms-2"><Badge tone={d === "middle" ? "warn" : "primary"}>{d === "middle" ? "חטיבת ביניים" : "חטיבה עליונה"}</Badge></span>)}
             </p>
           </div>
-          <Link href="/teacher/absence" className={btn + " px-8 py-3.5 text-lg"}>דיווח על היעדרות</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/teacher/tasks" className={btnGhost + " px-5 py-3.5 text-lg"}>הוספת מבחן או מטלה</Link>
+            <Link href="/teacher/absence" className={btn + " px-8 py-3.5 text-lg"}>דיווח על היעדרות</Link>
+          </div>
         </div>
+
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line">
+          <div className="bg-card px-4 py-3">
+            <dt className="text-sm text-muted">ימי מחלה שנותרו השנה</dt>
+            {(bal.allowed as number) > 0 ? (
+              <dd><span className={`tnum text-2xl font-bold ${sickLeft < 0 ? "text-danger" : sickLeft <= 2 ? "text-warn" : ""}`}>{sickLeft}</span>
+                <span className="text-sm text-muted"> מתוך {bal.allowed as number} (נוצלו {bal.sick_used as number})</span></dd>
+            ) : <dd className="text-sm text-muted">המנהלת עוד לא הזינה את המכסה. נוצלו {bal.sick_used as number}.</dd>}
+          </div>
+          <div className="bg-card px-4 py-3">
+            <dt className="text-sm text-muted">ימי בחירה שנותרו</dt>
+            <dd><span className="tnum text-2xl font-bold">{Math.max(0, 2 - (bal.vac_used as number))}</span><span className="text-sm text-muted"> מתוך 2</span></dd>
+          </div>
+        </dl>
 
         {sp.denied && <p className="rounded-xl bg-danger-soft p-4 font-medium text-danger">אין לך הרשאה לאזור ההנהלה.</p>}
         {sp.reported === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">הדיווח התקבל בהצלחה. מערכת השעות תתעדכן באופן אוטומטי.</p>}
@@ -130,7 +155,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
                   <span className="grid size-9 place-items-center rounded-lg bg-primary-soft font-bold text-primary">{l.period as number}</span>
                   <span className="flex-1 font-medium">
                     {l.subject as string} · {l.classes as string}
-                    {l.status === "cancelled" && <> <Badge tone="danger">בוטל</Badge></>}
+                    {l.status === "cancelled" && <> <Badge tone="dangerSolid"><span aria-hidden>✕</span>מבוטל</Badge></>}
                     {l.status === "moved" && <> <Badge tone="primary">הועבר</Badge></>}
                     {l.is_substitute === true && <> <Badge tone="warn">מילוי מקום</Badge></>}
                   </span>

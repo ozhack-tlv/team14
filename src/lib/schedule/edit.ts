@@ -122,7 +122,8 @@ export async function applyDayEdit(date: string, edit: Edit): Promise<EditResult
 
   for (const p of placed) {
     const b = original.get(p.lessonId)!;
-    if (b.period === p.period && b.teacherId === p.teacherId && b.roomId === p.roomId && b.status === p.status && b.explanation === p.explanation) continue;
+    // the edited lesson is always written, so "keep it cancelled" records the admin's decision
+    if (p.lessonId !== edit.lessonId && b.period === p.period && b.teacherId === p.teacherId && b.roomId === p.roomId && b.status === p.status && b.explanation === p.explanation) continue;
     const text = edit.kind === "note" ? p.explanation : `שינוי ידני על ידי ההנהלה: ${message}`;
     await sql`update daily_lessons set teacher_id = ${p.teacherId}, room_id = ${p.roomId}, period = ${p.period},
               status = ${p.status}, note = ${edit.kind === "note" ? p.explanation : null}, explanation = ${text}

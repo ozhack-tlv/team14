@@ -66,8 +66,9 @@ export async function EditPanel({
       {!weekly && (
         <>
           {cancelled && (
-            <div className="hatch flex flex-wrap items-center gap-2 rounded-lg border border-danger/30 p-3 text-sm">
-              <p className="flex-1 font-semibold text-danger"><span aria-hidden>✕ </span>השיעור מופיע כמבוטל{versionState === "published" ? " אצל התלמידים" : " בטיוטה"}.</p>
+            <div className="cancelled flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm">
+              <p className="flex-1 font-semibold text-danger"><span aria-hidden>✕ </span>{lesson.manual ? "בוטל בהחלטת ההנהלה" : "בוטל כי אין מחליף"}{versionState === "published" ? ", התלמידים רואים זאת" : ", בטיוטה"}.</p>
+              {!lesson.manual && <form action={editLessonAction}>{hidden("cancel", "day")}<button className={btnSm}>אישור הביטול</button></form>}
               <form action={editLessonAction}>{hidden("restore", "day")}<button className={btnGhostSm}>החזרת השיעור</button></form>
             </div>
           )}

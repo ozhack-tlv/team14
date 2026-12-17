@@ -8,6 +8,8 @@ import { sql } from "@/lib/db";
 import { addDays, formatShort, isSchoolDay, nextSchoolDay, weekdayName } from "@/lib/dates";
 import { adminNav } from "@/lib/nav";
 import { boardLessons, type BoardLesson } from "@/lib/schedule/board";
+import { classEvents } from "@/lib/events";
+import { EVENT_KINDS, eventWhen } from "@/lib/eventKinds";
 import { DragBoard, type PeriodRow } from "./DragBoard";
 import { EditPanel } from "./EditPanel";
 import { publish } from "../actions";
@@ -74,7 +76,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
   const maxP = Math.max(8, ...mine.map((l) => Math.max(l.originalPeriod, l.period ?? 0)));
   const rows: PeriodRow[] = Array.from({ length: maxP }, (_, i) => i + 1).map((p) => ({
     period: p, time: times.get(p) ?? "",
-    // a cancelled lesson stays in its original period, hatched (same as the student sees it)
+    // a cancelled lesson stays in its original period, in red (same as the student sees it)
     cells: mine.filter((l) => l.period === p || (l.period === null && l.originalPeriod === p)).map((l) => ({
       lessonId: l.lessonId, subject: l.subject, status: l.status, note: l.note, locked: l.locked, href: lessonHref(l), selected: l.lessonId === editId,
       roomChanged: l.period !== null && l.roomId !== l.originalRoomId,
@@ -87,6 +89,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
     : view === "teacher" ? ((teachersAll as Row[]).find((t) => t.id === id)?.name as string) ?? ""
     : view === "room" ? ((roomsAll as Row[]).find((r) => r.id === id)?.name as string) ?? ""
     : (((await sql`select name from study_groups where id = ${id}`) as Row[])[0]?.name as string) ?? "";
+  const dayEvents = view === "class" && mode === "day" && id && gradeId ? await classEvents(id, gradeId, [date]) : [];
   const shift = (dir: 1 | -1) => { let d = addDays(date, dir); while (!isSchoolDay(d)) d = addDays(d, dir); return d; };
   const state = mode === "week" ? <StateTag state="regular" text="מערכת קבועה" />
     : version === "published" ? <StateTag state="published" text="פורסם, התלמידים רואים" />
@@ -189,6 +192,21 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/sched
         {!id ? <Empty>בחרו {view === "class" ? "שכבה וכיתה" : VIEWS[view]} כדי לראות את המערכת.</Empty> : (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
             <div className="flex min-w-0 flex-col gap-2">
+              {view === "class" && mode === "day" && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+                  {dayEvents.length === 0 ? <span className="flex-1 text-sm text-muted">אין שיעורים נוספים או אירועים ביום הזה.</span> : (
+                    <ul className="flex flex-1 flex-col gap-1">
+                      {dayEvents.map((e) => (
+                        <li key={e.id} className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${EVENT_KINDS[e.kind].cls}`}><span aria-hidden>{EVENT_KINDS[e.kind].icon}</span>{EVENT_KINDS[e.kind].text}</span>
+                          <strong>{e.title}</strong><span dir={eventWhen(e) ? "ltr" : undefined} className="tnum inline-block text-muted">{eventWhen(e) || "כל היום"}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Link href={`/admin/events?date=${date}&class=${id}#add`} className={btnGhostSm}>+ שיעור או אירוע</Link>
+                </div>
+              )}
               {mine.length === 0 ? <Empty>אין שיעורים להצגה.</Empty> : mode === "day" ? (
                 <DragBoard date={date} rows={rows} editable={version !== undefined} />
               ) : (

@@ -15,7 +15,10 @@ export async function chooseClass(formData: FormData) {
   const store = await cookies();
   store.set("sf_class", classId, opts);
   store.delete("sf_groups");
-  redirect("/student");
+  // Step 2: if the class has majors / groups, let the student pick theirs (skippable).
+  const [g] = await sql`select 1 from study_group_classes sc join study_groups g on g.id = sc.group_id
+                        where sc.class_id = ${classId} and g.kind <> 'whole_class' limit 1`;
+  redirect(g ? "/student/groups?step=2" : "/student");
 }
 
 export async function saveGroups(formData: FormData) {

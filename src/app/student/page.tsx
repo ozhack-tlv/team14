@@ -2,13 +2,15 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Badge, DivisionBadge, Empty, Notice, Shell, Skeleton, btn, btnGhostSm } from "@/components/ui";
+import { DivisionBadge, Empty, Notice, Shell, Skeleton, btnGhostSm } from "@/components/ui";
 import { sql } from "@/lib/db";
 import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { classDay } from "@/lib/schedule/run";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DayView, WeekView } from "@/components/Timetable";
-import { chooseClass, saveGroups } from "./actions";
+import { classEvents } from "@/lib/events";
+import { EVENT_KINDS, eventWhen, visibleTo, type EventKind } from "@/lib/eventKinds";
+import { chooseClass } from "./actions";
 
 export default function StudentPage({ searchParams }: PageProps<"/student">) {
   return (
@@ -27,7 +29,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const store = await cookies();
   const classId = store.get("sf_class")?.value;
   const [cls] = classId
-    ? await sql`select c.id, c.name, g.division_id from classes c join grades g on g.id = c.grade_id where c.id = ${classId}`
+    ? await sql`select c.id, c.name, c.grade_id, g.division_id from classes c join grades g on g.id = c.grade_id where c.id = ${classId}`
     : [];
   if (!cls || sp.change) return <Picker grade={typeof sp.grade === "string" ? sp.grade : undefined} hasClass={!!cls} />;
 
@@ -45,21 +47,27 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
   const base = badDate && askedValid ? asked : picked;
   const weekStart = addDays(base, -dayIndex(base));
   const weekDates = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
-  const groupRows = (await sql`
-    select g.id, g.name, g.kind, s.name as subject, t.full_name as teacher
-    from study_groups g join study_group_classes sc on sc.group_id = g.id and sc.class_id = ${cls.id as string}
-    left join subjects s on s.id = g.subject_id left join teachers t on t.id = g.teacher_id
-    where g.kind <> 'whole_class' order by g.kind, s.name, t.full_name`) as Row[];
+  const [hasGroups] = (await sql`
+    select 1 from study_groups g join study_group_classes sc on sc.group_id = g.id and sc.class_id = ${cls.id as string}
+    where g.kind <> 'whole_class' limit 1`) as Row[];
   const slots = (await sql`select period, starts, ends from bell_times`) as Row[];
   const time = new Map(slots.map((s) => [s.period as number, s]));
 
   const dates = isEvents || badDate ? [] : isWeek ? weekDates : [picked];
+  const twoWeeks = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const extra = await classEvents(cls.id as string, cls.grade_id as string, isEvents ? twoWeeks : dates);
   const events = isEvents
-    ? ((await sql`select distinct date::text as date, tab, text, period_from, period_to from change_notices
-        where class_id = ${cls.id as string} and tab in ('exams','events') and date >= ${today}::date and date < ${addDays(today, 14)}::date
-        order by date, period_from nulls first, text`) as Row[])
+    ? [
+        ...((await sql`select distinct date::text as date, tab, text, period_from, period_to from change_notices
+          where class_id = ${cls.id as string} and tab in ('exams','events') and date >= ${today}::date and date < ${addDays(today, 14)}::date`) as Row[])
+          .map((n) => ({ date: n.date as string, sort: String(n.period_from ?? 0).padStart(2, "0"), kind: (n.tab === "exams" ? "exam" : "event") as EventKind, text: n.text as string })),
+        ...visibleTo(extra, selected).map((e) => ({
+          date: e.date, sort: e.starts ?? String(e.period ?? 0).padStart(2, "0"), kind: e.kind,
+          text: [e.title, eventWhen(e), e.room, e.details].filter(Boolean).join(", "),
+        })),
+      ].sort((a, b) => a.date.localeCompare(b.date) || a.sort.localeCompare(b.sort))
     : [];
-  const days = await Promise.all(dates.map(async (date) => ({ date, ...(await classDay(cls.id as string, date, dayIndex(date))) })));
+  const days = await Promise.all(dates.map(async (date) => ({ date, ...(await classDay(cls.id as string, date, dayIndex(date))), events: extra.filter((e) => e.date === date) })));
   const [pub] = !isWeek && !isEvents && !badDate
     ? ((await sql`select published_at from schedule_versions where date = ${picked} and status = 'published' order by id desc limit 1`) as Row[])
     : [];
@@ -78,7 +86,14 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <h1 className="text-3xl font-bold">{cls.name as string}</h1>
             <DivisionBadge id={cls.division_id as "middle" | "high"} />
           </div>
-          <Link href="/student?change=1" className={btnGhostSm + " shrink-0"}>החלפת כיתה</Link>
+          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+            {hasGroups && (
+              <Link href="/student/groups" className={btnGhostSm + (selected.size ? "" : " !border-primary text-primary")}>
+                {selected.size ? `המגמות שלי (${selected.size})` : "בחירת מגמות"}
+              </Link>
+            )}
+            <Link href="/student?change=1" className={btnGhostSm}>החלפת כיתה</Link>
+          </div>
         </div>
 
         <nav aria-label="מה להציג" className="flex gap-0.5 rounded-lg border border-line bg-bg p-0.5">
@@ -118,45 +133,26 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
           : isWeek ? <WeekView days={days} names={names} selected={selected} time={time} weekDates={weekDates} />
           : days.map((d) => <DayView key={d.date} {...d} time={time} selected={selected} published={pub ? formatStamp(pub.published_at as string) : null} />)}
 
-        {groupRows.length > 0 && !isEvents && (
-          <details className="rounded-lg border border-line bg-card">
-            <summary className="disclose min-h-11 px-4 text-sm font-semibold">
-              {selected.size ? `המגמות וההקבצות שלי (${selected.size})` : "בחירת מגמות והקבצות"}
-              <span className="hidden text-xs font-normal text-muted sm:inline">{selected.size ? "מוצגות רק הקבוצות שלך" : "לא חובה. בלי בחירה מוצגות כל הקבוצות"}</span>
-            </summary>
-            <form action={saveGroups} className="flex flex-col gap-2 border-t border-line p-3">
-              <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
-                <legend className="sr-only">המגמות וההקבצות שלי</legend>
-                {groupRows.map((g) => (
-                  <label key={g.id as string} className="flex items-start gap-3 rounded-md px-2 py-1.5 hover:bg-bg">
-                    <input type="checkbox" name="g" value={g.id as string} defaultChecked={selected.has(g.id as string)} className="mt-1 size-4 accent-[var(--color-primary)]" />
-                    <span><strong>{(g.subject as string) ?? g.name}</strong> <span className="text-sm text-muted">{g.teacher as string}</span></span>
-                  </label>
-                ))}
-              </fieldset>
-              <button className={btn + " self-start"}>שמירת הבחירה</button>
-            </form>
-          </details>
-        )}
       </div>
     </Shell>
   );
 }
 
-function EventsList({ items }: { items: Row[] }) {
-  if (!items.length) return <Empty>אין מבחנים או אירועים בשבועיים הקרובים.</Empty>;
-  const dates = [...new Set(items.map((i) => i.date as string))];
+type ListItem = { date: string; kind: EventKind; text: string };
+function EventsList({ items }: { items: ListItem[] }) {
+  if (!items.length) return <Empty>אין מבחנים, הגשות או אירועים בשבועיים הקרובים.</Empty>;
+  const dates = [...new Set(items.map((i) => i.date))];
   return (
     <section aria-labelledby="ev-h" className="overflow-hidden rounded-xl border border-line bg-card">
-      <h2 id="ev-h" className="border-b border-line px-4 py-3 text-lg font-bold">מבחנים ואירועים בשבועיים הקרובים</h2>
+      <h2 id="ev-h" className="border-b border-line px-4 py-3 text-lg font-bold">מבחנים, הגשות ואירועים בשבועיים הקרובים</h2>
       {dates.map((d) => (
         <section key={d} className="border-b border-line px-4 py-2.5 last:border-0">
           <h3 className="text-sm font-bold text-primary">{formatDate(d)}</h3>
-          <ul className="mt-1 flex flex-col gap-1">
+          <ul className="mt-1 flex flex-col gap-1.5">
             {items.filter((i) => i.date === d).map((i, k) => (
-              <li key={k} className="flex flex-wrap items-center gap-2">
-                <Badge tone={i.tab === "exams" ? "warn" : "primary"}>{i.tab === "exams" ? "מבחן" : "אירוע"}</Badge>
-                <span>{(i.text as string).replace(/^\d{1,2}\.\d{1,2}\.\d{4},\s*/, "").replace(/\s*\$/, "")}</span>
+              <li key={k} className="flex items-start gap-2">
+                <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${EVENT_KINDS[i.kind].cls}`}><span aria-hidden>{EVENT_KINDS[i.kind].icon}</span>{EVENT_KINDS[i.kind].text}</span>
+                <span>{i.text.replace(/^\d{1,2}\.\d{1,2}\.\d{4},\s*/, "").replace(/\s*\*$/, "")}</span>
               </li>
             ))}
           </ul>
