@@ -16,7 +16,7 @@ export default function TeacherHome({ searchParams }: PageProps<"/teacher">) {
   );
 }
 
-const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר" };
+const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
 type Row = Record<string, unknown>;
 
 async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["searchParams"] }) {

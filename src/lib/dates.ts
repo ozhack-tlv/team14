@@ -21,3 +21,10 @@ export function currentOrNextSchoolDay(from = todayIL()) {
 }
 const he = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Jerusalem" });
 export const formatDate = (date: string) => he.format(new Date(`${date}T12:00:00Z`));
+
+// Israeli school year: 1 September to 31 August.
+export function schoolYear(date = todayIL()) {
+  const y = Number(date.slice(0, 4));
+  const start = Number(date.slice(5, 7)) >= 9 ? y : y - 1;
+  return { from: `${start}-09-01`, to: `${start + 1}-08-31` };
+}

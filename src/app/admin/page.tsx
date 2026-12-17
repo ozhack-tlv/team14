@@ -19,7 +19,7 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 }
 
 type R = Record<string, unknown>;
-const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר" };
+const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
 
 async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await connection();

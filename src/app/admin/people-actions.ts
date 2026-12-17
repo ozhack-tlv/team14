@@ -85,3 +85,30 @@ export async function cancelAbsenceAdmin(formData: FormData) {
   if (Number.isInteger(id)) await sql`update absences set status = 'cancelled' where id = ${id}`;
   revalidatePath("/admin/absences");
 }
+
+export async function setSickDays(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("teacherId"));
+  const n = Number(formData.get("days"));
+  if (!TEACHER.test(id) || !Number.isFinite(n) || n < 0 || n > 365) back("/admin/teachers", "err", "מספר ימי המחלה לא תקין.");
+  await sql`update teachers set sick_days_allowed = ${Math.round(n * 2) / 2} where id = ${id}`;
+  revalidatePath("/admin/teachers");
+  back("/admin/teachers", "msg", "ימי המחלה עודכנו.");
+}
+
+export async function decideVacation(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  const approve = formData.get("approve") === "1";
+  if (!Number.isInteger(id)) return;
+  const [r] = await sql`update vacation_requests set status = ${approve ? "approved" : "rejected"}
+                        where id = ${id} and status = 'pending' returning teacher_id, date::text as date`;
+  if (!r) back("/admin/teachers", "err", "הבקשה כבר טופלה.");
+  if (approve) {
+    await sql`update absences set status = 'cancelled' where teacher_id = ${r.teacher_id} and date = ${r.date} and status = 'active'`;
+    await sql`insert into absences (teacher_id, date, period_from, period_to, reason, note) values (${r.teacher_id}, ${r.date}, 0, 10, 'vacation', 'יום בחירה')`;
+  }
+  await sql`insert into notifications (teacher_id, title, body) values (${r.teacher_id}, ${approve ? "יום הבחירה אושר" : "בקשת יום הבחירה נדחתה"}, ${"התאריך: " + r.date})`;
+  revalidatePath("/admin/teachers");
+  back("/admin/teachers", "msg", approve ? "הבקשה אושרה והיעדרות נרשמה." : "הבקשה נדחתה.");
+}

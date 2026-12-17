@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { addDays, currentOrNextSchoolDay, isSchoolDay, nextSchoolDay, todayIL } from "@/lib/dates";
+import { addDays, currentOrNextSchoolDay, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
 import { requireTeacher } from "@/lib/auth";
 
 const REASONS = ["sick", "child_sick", "reserve", "other"] as const;
@@ -68,4 +68,33 @@ export async function markNotificationsRead() {
   const { teacherId } = await requireTeacher();
   await sql`update notifications set read_at = now() where teacher_id = ${teacherId} and read_at is null`;
   revalidatePath("/teacher/notifications");
+}
+
+// Two "choice" vacation days per school year, requested at least 7 days ahead.
+export async function requestVacation(formData: FormData) {
+  const { teacherId } = await requireTeacher();
+  const date = String(formData.get("date") ?? "");
+  const go = (e: string) => redirect(`/teacher/vacation?${e}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isSchoolDay(date)) go("err=" + encodeURIComponent("תאריך לא תקין."));
+  if (date < addDays(todayIL(), 7)) go("err=" + encodeURIComponent("צריך לבקש לפחות שבוע מראש."));
+  const y = schoolYear(date);
+  const [{ n }] = await sql`select count(*)::int as n from vacation_requests where teacher_id = ${teacherId}
+    and status in ('pending','approved') and date between ${y.from}::date and ${y.to}::date`;
+  if (n >= 2) go("err=" + encodeURIComponent("כבר ניצלת את שני ימי הבחירה של השנה."));
+  const [dup] = await sql`select 1 from vacation_requests where teacher_id = ${teacherId} and date = ${date} and status in ('pending','approved')`;
+  if (dup) go("err=" + encodeURIComponent("כבר ביקשת את התאריך הזה."));
+  await sql`insert into vacation_requests (teacher_id, date) values (${teacherId}, ${date})`;
+  revalidatePath("/teacher/vacation");
+  go("msg=" + encodeURIComponent("הבקשה נשלחה להנהלה."));
+}
+
+export async function cancelVacation(formData: FormData) {
+  const { teacherId } = await requireTeacher();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id)) return;
+  const [r] = await sql`update vacation_requests set status = 'cancelled'
+    where id = ${id} and teacher_id = ${teacherId} and status in ('pending','approved') and date >= ${addDays(todayIL(), 1)}::date
+    returning date::text as date`;
+  if (r) await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and date = ${r.date} and reason = 'vacation' and status = 'active'`;
+  revalidatePath("/teacher/vacation");
 }

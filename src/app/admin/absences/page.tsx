@@ -18,7 +18,7 @@ export default function AbsencesPage({ searchParams }: PageProps<"/admin/absence
 }
 
 type Row = Record<string, unknown>;
-const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר" };
+const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
 const STATUS: Record<string, string> = { regular: "ממתין לטיפול", moved: "הועבר", cancelled: "בוטל", substitute: "מילוי מקום" };
 const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 

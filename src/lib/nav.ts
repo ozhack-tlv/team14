@@ -2,6 +2,7 @@ export const teacherNav = [
   { href: "/teacher", label: "בית" },
   { href: "/teacher/week", label: "המערכת השבועית" },
   { href: "/teacher/absence", label: "דיווח היעדרות" },
+  { href: "/teacher/vacation", label: "ימי בחירה" },
   { href: "/teacher/availability", label: "זמינות" },
   { href: "/teacher/notifications", label: "עדכונים" },
 ];
