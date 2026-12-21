@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { solve } from "@/lib/engine/engine";
 import type { EngineResult, LessonStatus } from "@/lib/engine/types";
 import { loadEngineInput } from "./load";
+import { alertAfter, alertCancellations, alertStaff } from "@/lib/push";
 
 type Row = Record<string, unknown>;
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : typeof v === "string" ? (v.replace(/[{}"]/g, "").split(",").filter(Boolean) as T[]) : []);
@@ -36,7 +37,7 @@ export async function computeDraft(date: string, opts: { optimize?: boolean } = 
 
 /** Publishes a draft only if it has no validation violations. */
 export async function publishVersion(versionId: number) {
-  const [v] = (await sql`select date, summary from schedule_versions where id = ${versionId} and status = 'draft'`) as {
+  const [v] = (await sql`select date::text as date, summary from schedule_versions where id = ${versionId} and status = 'draft'`) as {
     date: string; summary: { violations?: number };
   }[];
   if (!v) return { ok: false as const, error: "הגרסה לא נמצאה או שכבר פורסמה" };
@@ -51,6 +52,8 @@ export async function publishVersion(versionId: number) {
     from (select d.teacher_id from daily_lessons d where d.version_id = ${versionId} and d.status <> 'regular' and d.teacher_id is not null
           union select l.teacher_id from daily_lessons d join lessons l on l.id = d.lesson_id
                 where d.version_id = ${versionId} and d.status <> 'regular' and l.teacher_id is not null) t`;
+  // phone alerts after the response: cancellations to students, the notifications above to teachers
+  alertAfter(async () => { await alertCancellations(v.date); await alertStaff(); });
   return { ok: true as const };
 }
 

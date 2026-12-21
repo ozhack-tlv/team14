@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isSchoolDay } from "@/lib/dates";
 import { hashPassword, initialPassword } from "@/lib/password";
+import { alertAfter, alertStaff } from "@/lib/push";
 
 const TEACHER = /^tch_[a-f0-9]{10}$/;
 const back = (path: string, key: "msg" | "err", v: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(v)}`);
@@ -109,6 +110,7 @@ export async function decideVacation(formData: FormData) {
     await sql`insert into absences (teacher_id, date, period_from, period_to, reason, note) values (${r.teacher_id}, ${r.date}, 0, 10, 'vacation', 'יום בחירה')`;
   }
   await sql`insert into notifications (teacher_id, title, body) values (${r.teacher_id}, ${approve ? "יום הבחירה אושר" : "בקשת יום הבחירה נדחתה"}, ${"התאריך: " + r.date})`;
+  alertAfter(alertStaff);
   revalidatePath("/admin/teachers");
   back("/admin/teachers", "msg", approve ? "הבקשה אושרה והיעדרות נרשמה." : "הבקשה נדחתה.");
 }

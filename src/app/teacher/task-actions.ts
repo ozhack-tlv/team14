@@ -3,15 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { addDays, isSchoolDay, todayIL } from "@/lib/dates";
+import { addDays, formatShort, isSchoolDay, todayIL } from "@/lib/dates";
 import { requireTeacher } from "@/lib/auth";
-import { TEACHER_KINDS } from "@/lib/eventKinds";
+import { EVENT_KINDS, TEACHER_KINDS, type EventKind } from "@/lib/eventKinds";
+import { notifyAdmins } from "@/lib/push";
 
 type Result = { error: string } | undefined;
 
 /** A teacher asks to add a test / assignment / other for one of THEIR groups. It waits for the admin. */
 export async function requestTask(fd: FormData): Promise<Result> {
-  const { teacherId: uid } = await requireTeacher();
+  const { teacherId: uid, name } = await requireTeacher();
   const kind = String(fd.get("kind"));
   if (!TEACHER_KINDS.includes(kind as (typeof TEACHER_KINDS)[number])) return { error: "בחרו מה מוסיפים: מבחן, עבודה להגשה או אחר." };
   const what = String(fd.get("what") ?? "").trim().slice(0, 60);
@@ -47,6 +48,7 @@ export async function requestTask(fd: FormData): Promise<Result> {
 
   await sql`insert into school_events (kind, title, details, date, starts, ends, period, scope, target_ids, group_id, teacher_id, requested_by, status)
             values (${kind}, ${title}, ${details}, ${date}, ${starts}, ${ends}, ${period}, 'classes', ${classes}::text[], ${groupId}, ${uid}, ${uid}, 'pending')`;
+  await notifyAdmins(`בקשה לאישור: ${name}`, `${EVENT_KINDS[kind as EventKind].text}: ${title}, ${formatShort(date)}`);
   revalidatePath("/teacher/tasks");
   revalidatePath("/admin");
   revalidatePath("/admin/events");

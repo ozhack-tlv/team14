@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { isSchoolDay, todayIL } from "@/lib/dates";
 import { requireAdmin } from "@/lib/auth";
+import { alertAfter, alertStaff } from "@/lib/push";
 import { ADMIN_KINDS, EVENT_KINDS, isTime, type EventKind } from "@/lib/eventKinds";
 
 type Result = { error: string } | undefined;
@@ -71,6 +72,7 @@ export async function decideEvent(fd: FormData) {
     await sql`insert into notifications (teacher_id, title, body)
               values (${r.requested_by}, ${approve ? "הבקשה אושרה ונוספה למערכת" : "הבקשה לא אושרה"}, ${what + (note ? `. ${note}` : "")})`;
   }
+  alertAfter(alertStaff);
   revalidatePath("/student");
   revalidatePath("/admin");
   revalidatePath("/admin/events");
@@ -89,6 +91,7 @@ export async function removeEvent(fd: FormData) {
     await sql`insert into notifications (teacher_id, title, body)
               values (${r.requested_by}, ${"ההנהלה הסירה פריט מהמערכת"}, ${`${EVENT_KINDS[r.kind as EventKind].text}: ${r.title}, ${r.d}`})`;
   }
+  alertAfter(alertStaff);
   revalidatePath("/student");
   revalidatePath("/admin/events");
   redirect(withMsg(back, "msg", "הוסר מהמערכת."));

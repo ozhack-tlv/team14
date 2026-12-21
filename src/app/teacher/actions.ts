@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { addDays, currentOrNextSchoolDay, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
+import { addDays, currentOrNextSchoolDay, formatShort, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
 import { requireTeacher } from "@/lib/auth";
 import { DECLINE_REASONS } from "@/lib/substitution";
+import { alertAfter, alertStaff, notifyAdmins } from "@/lib/push";
 
 const REASONS = ["sick", "child_sick", "reserve", "other"] as const;
 
@@ -47,6 +48,9 @@ export async function reportAbsence(formData: FormData) {
     await sql`insert into absences (teacher_id, date, period_from, period_to, reason, note)
               values (${uid}, ${date}, ${from}, ${to}, ${reason}, ${note})`;
   }
+  const REASON_HE: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד/ה", reserve: "מילואים", other: "אחר" };
+  if (dates.length)
+    await notifyAdmins(`דיווח היעדרות: ${user.name}`, `${REASON_HE[reason] ?? reason}, ${formatShort(dates[0])}${dates.length > 1 ? ` עד ${formatShort(dates[dates.length - 1])}` : ""}${from > 0 || to < 10 ? `, שעות ${from}–${to}` : ""}`);
   const late = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) >= "20:00" && dates[0] === nextSchoolDay();
   revalidatePath("/teacher");
   redirect(late ? "/teacher?reported=late" : "/teacher?reported=1");
@@ -80,7 +84,7 @@ export async function markNotificationsRead() {
 
 // Two "choice" vacation days per school year, requested at least 7 days ahead.
 export async function requestVacation(formData: FormData) {
-  const { teacherId } = await requireTeacher();
+  const { teacherId, name } = await requireTeacher();
   const date = String(formData.get("date") ?? "");
   const go = (e: string) => redirect(`/teacher/vacation?${e}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isSchoolDay(date)) go("err=" + encodeURIComponent("תאריך לא תקין."));
@@ -92,6 +96,7 @@ export async function requestVacation(formData: FormData) {
   const [dup] = await sql`select 1 from vacation_requests where teacher_id = ${teacherId} and date = ${date} and status in ('pending','approved')`;
   if (dup) go("err=" + encodeURIComponent("כבר ביקשת את התאריך הזה."));
   await sql`insert into vacation_requests (teacher_id, date) values (${teacherId}, ${date})`;
+  await notifyAdmins(`בקשת יום בחירה: ${name}`, `התאריך: ${formatShort(date)}. מחכה לאישור בעמוד המורים.`);
   revalidatePath("/teacher/vacation");
   go("msg=" + encodeURIComponent("הבקשה נשלחה להנהלה."));
 }
@@ -130,6 +135,7 @@ export async function declineSubstitution(formData: FormData) {
   await sql`insert into notifications (teacher_id, title, body)
             select teacher_id, ${"מורה לא יכול/ה למלא מקום: " + name}, ${`${row.subject} ${row.classes ?? ""}, שעה ${row.period}, ${date.split("-").reverse().join(".")}. סיבה: ${reason}. ${note}`}
             from app_users where is_admin and status = 'active'`;
+  alertAfter(alertStaff);
   revalidatePath("/teacher");
   revalidatePath("/admin");
   go("declined=1");
@@ -157,5 +163,6 @@ export async function requestTimetableChange(formData: FormData) {
   await sql`insert into notifications (teacher_id, title, body)
             select teacher_id, ${"בקשת שינוי קבוע: " + name}, ${`יום ${days[day]}, שעה ${period}: ${text}`}
             from app_users where is_admin and status = 'active'`;
+  alertAfter(alertStaff);
   redirect("/teacher/week?requested=1");
 }

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Empty, PageHeader, Shell, Skeleton, StatStrip } from "@/components/ui";
 import { PrintButton } from "@/components/PrintButton";
+import { AlertsBar } from "@/components/AlertsBar";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { addDays, formatShort, todayIL, weekdayName } from "@/lib/dates";
@@ -92,6 +93,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/repor
           </nav>
           <PrintButton />
         </PageHeader>
+        <AlertsBar kind="admin" />
 
         <StatStrip items={[
           ["ימי היעדרות", absenceDays],

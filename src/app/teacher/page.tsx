@@ -8,6 +8,7 @@ import { currentOrNextSchoolDay, dayIndex, formatDate, nextSchoolDay, schoolYear
 import { teacherNav } from "@/lib/nav";
 import { DECLINE_REASONS } from "@/lib/substitution";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { AlertsBar } from "@/components/AlertsBar";
 import { cancelAbsence, declineSubstitution, returnFromReserve } from "./actions";
 
 export default function TeacherHome({ searchParams }: PageProps<"/teacher">) {
@@ -85,6 +86,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/teacher">["
             <Link href="/teacher/absence" className={btn + " px-8 py-3.5 text-lg"}>דיווח על היעדרות</Link>
           </div>
         </div>
+        <AlertsBar kind={user.isAdmin ? "admin" : "teacher"} />
 
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line">
           <div className="bg-card px-4 py-3">

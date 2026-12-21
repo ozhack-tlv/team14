@@ -10,6 +10,7 @@ import { versionRows, type ViewRow } from "@/lib/schedule/run";
 import { classifyRow, dayCounts } from "@/lib/schedule/dashboard";
 import { markDeclineHandled } from "./people-actions";
 import { publish, recompute } from "./actions";
+import { AlertsBar } from "@/components/AlertsBar";
 
 export default function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
@@ -138,6 +139,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
           </nav>
         </div>
 
+        <AlertsBar kind="admin" />
         {typeof sp.error === "string" && <Notice tone="danger">{sp.error}</Notice>}
         {sp.published && <Notice tone="success">המערכת פורסמה. תלמידים ומורים רואים אותה עכשיו.</Notice>}
         {sp.computed && <Notice tone="success">נשמרה טיוטה עם הצעות לשיעורים הפתוחים. התלמידים לא רואים אותה עד הפרסום.</Notice>}

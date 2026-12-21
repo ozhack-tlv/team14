@@ -1,4 +1,5 @@
 import "server-only";
+import { alertAfter, alertCancellations, alertStaff } from "@/lib/push";
 import { sql } from "@/lib/db";
 import { buildBlocks } from "@/lib/engine/blocks";
 import type { EngineInput, Placed } from "@/lib/engine/types";
@@ -133,6 +134,7 @@ export async function applyDayEdit(date: string, edit: Edit): Promise<EditResult
     await notify(edit.teacherId, `שובצת כמחליף/ה ב${lessonName}`, `שעה ${t.period} בתאריך ${date.split("-").reverse().join(".")}.`);
   if (wv.status === "published" && edit.kind !== "note")
     await notify(t.originalTeacherId, "עודכנה מערכת השעות שלך", `${message} (${date.split("-").reverse().join(".")})`);
+  alertAfter(async () => { if (wv.status === "published") await alertCancellations(date); await alertStaff(); });
   return { ok: true, message };
 }
 

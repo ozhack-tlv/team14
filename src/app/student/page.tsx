@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { AlertsBar } from "@/components/AlertsBar";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { DivisionBadge, Empty, Notice, Shell, Skeleton, btnGhostSm } from "@/components/ui";
@@ -95,6 +96,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
             <Link href="/student?change=1" className={btnGhostSm}>החלפת כיתה</Link>
           </div>
         </div>
+        <AlertsBar kind="student" />
 
         <nav aria-label="מה להציג" className="flex gap-0.5 rounded-lg border border-line bg-bg p-0.5">
           {showToday && <Link href={`/student?day=${todayReal}`} aria-current={dayMode && picked === todayReal ? "page" : undefined} className={tab(dayMode && picked === todayReal)}>היום</Link>}
