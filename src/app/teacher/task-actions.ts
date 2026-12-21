@@ -7,6 +7,7 @@ import { addDays, formatShort, isSchoolDay, todayIL } from "@/lib/dates";
 import { requireTeacher } from "@/lib/auth";
 import { EVENT_KINDS, TEACHER_KINDS, type EventKind } from "@/lib/eventKinds";
 import { notifyAdmins } from "@/lib/push";
+import { packDetails } from "@/lib/eventMaterials";
 
 type Result = { error: string } | undefined;
 
@@ -40,7 +41,8 @@ export async function requestTask(fd: FormData): Promise<Result> {
   }
 
   const title = kind === "other" ? `${what} (${g.subject as string})` : (g.subject as string);
-  const details = String(fd.get("details") ?? "").trim().slice(0, 300);
+  // The note, the study material and the practice items share the existing details column (no schema change).
+  const details = packDetails(String(fd.get("details") ?? "").slice(0, 300), String(fd.get("material") ?? "").slice(0, 800), String(fd.get("practice") ?? "").slice(0, 800));
   const classes = ((await sql`select class_id from study_group_classes where group_id = ${groupId}`) as { class_id: string }[]).map((r) => r.class_id);
   const [dup] = await sql`select 1 from school_events where requested_by = ${uid} and group_id = ${groupId} and date = ${date} and kind = ${kind}
                           and status in ('pending', 'approved') limit 1`;

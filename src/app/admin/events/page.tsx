@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { detailsSummary } from "@/lib/eventMaterials";
 import { Suspense } from "react";
 import { Empty, Notice, PageHeader, Shell, Skeleton, btnDangerSm, btnGhostSm, btnSm, input } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
@@ -68,7 +69,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/event
                       <p className="mt-0.5 text-sm text-muted">
                         {formatDate(e.date as string)}{when(e) ? `, ${when(e)}` : ""} · {targetText(e.scope as string, e.target_ids as string[], names)} · ביקש/ה: {e.requester as string}
                       </p>
-                      {e.details ? <p className="mt-1 text-sm">{e.details as string}</p> : null}
+                      {e.details ? <p className="mt-1 whitespace-pre-line text-sm">{detailsSummary(e.details as string)}</p> : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <form action={decideEvent}>

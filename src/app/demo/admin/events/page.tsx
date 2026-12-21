@@ -1,4 +1,5 @@
 "use client";
+import { detailsSummary } from "@/lib/eventMaterials";
 import { Card, Empty, Notice, btn, btnGhostSm } from "@/components/ui";
 import { formatShort, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { EVENT_KINDS, eventWhen } from "@/lib/eventKinds";
@@ -51,7 +52,7 @@ export default function DemoEventsPage() {
                     <div>
                       <p className="font-semibold"><span aria-hidden>{k.icon} </span>{e.title} <span className="font-normal text-muted">· {targetText(e.scope, e.targetIds, NAMES)}</span></p>
                       <p className="text-sm text-muted">{weekdayName(e.date)} {formatShort(e.date)}{eventWhen(e) ? ` · ${eventWhen(e)}` : ""} · {teacherName(db, e.teacherId) ?? ""}</p>
-                      {e.details && <p className="mt-1 text-sm">{e.details}</p>}
+                      {e.details && <p className="mt-1 whitespace-pre-line text-sm">{detailsSummary(e.details)}</p>}
                     </div>
                     <div className="flex gap-2">
                       <form action={act(decideEvent)}>

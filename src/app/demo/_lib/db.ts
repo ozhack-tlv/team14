@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { DivisionId, DivisionPolicy, LessonStatus } from "@/lib/engine/types";
 import type { EventKind } from "@/lib/eventKinds";
 import { TEACHERS, WEEKLY_LESSONS, type Teacher, type WeeklyLesson } from "./school";
+import { seededLitDetails, seededMathDetails } from "./seed";
 
 export type Reason = "sick" | "child_sick" | "reserve" | "other" | "vacation";
 export type Absence = { id: number; teacherId: string; date: string; periodFrom: number; periodTo: number; reason: Reason; note: string | null; status: "active" | "cancelled"; createdAt: string };
@@ -85,13 +86,27 @@ function load(): DB {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const db = JSON.parse(raw) as DB;
-      if (db.v === VERSION) return db;
+      if (db.v === VERSION) { upgradeSaved(db); return db; }
     }
   } catch { /* a broken save = a fresh demo */ }
   const db = seedFn ? seedFn() : emptyDB();
   save(db);
   return db;
 }
+/**
+ * Saved demos from before study material / practice existed: give the two seeded tests their material,
+ * without resetting anything the visitor did (no storage version bump).
+ */
+function upgradeSaved(db: DB) {
+  for (const e of db.events ?? []) {
+    if (e.title === "מבחן במתמטיקה" && e.details === "פרקים 1–3, מחשבון מותר" && e.teacherId === "tch_dana") {
+      e.title = "מבחן במתמטיקה — נגזרות (פרק 4)"; e.details = seededMathDetails();
+    } else if (e.title === "מבחן בספרות" && e.details === "שירה עברית" && e.teacherId === "tch_michal") {
+      e.details = seededLitDetails();
+    }
+  }
+}
+
 function save(db: DB) {
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full: keep it in memory */ }
 }

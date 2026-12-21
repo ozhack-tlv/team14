@@ -111,14 +111,24 @@ export function TaskForm({ groups, lessons, bells, today, defaultDate }: { group
         <input type="hidden" name="period" value={kind === "assignment" ? "" : period} />
       </fieldset>
 
-      <label className="flex flex-col gap-1 text-sm text-muted">מה התלמידים צריכים לדעת? (לא חובה)
-        <textarea name="details" rows={2} maxLength={300} placeholder={kind === "assignment" ? "למשל: להגיש בקלאסרום עד 23:59" : "למשל: החומר: פרקים 1 עד 3"} className={input + " text-fg"} />
-      </label>
+      <fieldset className="flex flex-col gap-3 rounded-xl border border-line bg-bg p-3.5">
+        <legend className="px-1 font-semibold">חומר ותרגולים לתלמידים (לא חובה)</legend>
+        <p className="-mt-1 text-sm text-muted">התלמידים ילחצו על המבחן או האירוע במערכת ויפתחו את מה שתצרפו כאן.</p>
+        <label className="flex flex-col gap-1 text-sm text-muted">📚 {kind === "assignment" ? "הנחיות וחומר לעבודה" : "חומר למבחן / נושאים"}
+          <textarea name="material" rows={3} maxLength={800} placeholder={kind === "assignment" ? "למשל: הנחיות לעבודה, מקורות מומלצים" : "למשל: נגזרות, פרק 4: כללי גזירה, נגזרת של מכפלה ומנה, משיק לגרף"} className={input + " text-fg"} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">✏️ תרגולים וקישורים (שורה לכל תרגול או קישור)
+          <textarea name="practice" rows={3} maxLength={800} placeholder={"למשל:\nתרגילים 1–8 בעמוד 112\nדף תרגול מסכם | https://..."} className={input + " text-fg"} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">הערה נוספת
+          <textarea name="details" rows={2} maxLength={300} placeholder={kind === "assignment" ? "למשל: להגיש בקלאסרום עד 23:59" : "למשל: מחשבון מותר"} className={input + " text-fg"} />
+        </label>
+      </fieldset>
 
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <button disabled={pending || groups.length === 0} className={btn + " px-8"}>{pending ? "שולח…" : "שליחה לאישור ההנהלה"}</button>
-        <span className="text-sm text-muted">אחרי האישור זה יופיע אצל התלמידים.</span>
+        <button disabled={pending || groups.length === 0} className={btn + " px-8"}>{pending ? "מוסיף…" : "הוספה למערכת התלמידים"}</button>
+        <span className="text-sm text-muted">זה מופיע מיד אצל התלמידים.</span>
       </div>
     </form>
   );

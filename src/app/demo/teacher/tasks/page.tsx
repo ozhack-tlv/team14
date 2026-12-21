@@ -1,4 +1,5 @@
 "use client";
+import { detailsSummary } from "@/lib/eventMaterials";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Badge, Card, Empty, Notice, btnGhostSm } from "@/components/ui";
 import { formatShort, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
@@ -32,9 +33,9 @@ export default function DemoTeacherTasks() {
       <div className="flex flex-col gap-6">
         <div>
           <h1 className="text-2xl font-bold">מבחנים ומטלות</h1>
-          <p className="mt-1 text-muted">בקשה להוסיף מבחן או עבודה להגשה לתלמידים. אחרי אישור ההנהלה זה מופיע אוטומטית בלוח של התלמידים.</p>
+          <p className="mt-1 text-muted">מוסיפים בקלות מבחן, עבודה להגשה או אירוע, ומצרפים חומר ותרגולים. זה מופיע מיד בלוח של התלמידים, והם לוחצים כדי לפתוח את החומר.</p>
         </div>
-        {sp.get("sent") && <Notice tone="success">הבקשה נשלחה לאישור ההנהלה.</Notice>}
+        {sp.get("sent") && <Notice tone="success">נוסף למערכת! התלמידים כבר רואים את זה, ויכולים ללחוץ כדי לפתוח את החומר והתרגולים.</Notice>}
         {sp.get("cancelled") && <Notice tone="info">הבקשה בוטלה.</Notice>}
         <Card>
           <TaskForm groups={groups} lessons={lessons} bells={BELLS} today={today} defaultDate={next} />
@@ -52,7 +53,7 @@ export default function DemoTeacherTasks() {
                     <div className="min-w-0">
                       <p className="font-semibold"><span aria-hidden>{kind.icon} </span>{r.title} <span className="font-normal text-muted">· {r.classes}</span></p>
                       <p className="text-sm text-muted">{weekdayName(r.date)} {formatShort(r.date)}{when ? ` · ${when}` : ""}</p>
-                      {r.details && <p className="mt-1 text-sm">{r.details}</p>}
+                      {r.details && <p className="mt-1 whitespace-pre-line text-sm">{detailsSummary(r.details)}</p>}
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge tone={st.tone}>{st.label}</Badge>

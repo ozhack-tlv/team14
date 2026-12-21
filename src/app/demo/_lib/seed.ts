@@ -5,6 +5,7 @@
 import { addDays, currentOrNextSchoolDay, dayIndex, isSchoolDay, nextSchoolDay, todayIL } from "@/lib/dates";
 import { emptyDB, nextId, type DB, type Reason } from "./db";
 import { applyDayEdit, computeDraft, loadEngineInput, placedFromRows, publishVersion } from "./core";
+import { packDetails } from "@/lib/eventMaterials";
 
 /** An ISO timestamp for a wall-clock time in Israel on a date. */
 export function atIL(date: string, hhmm: string) {
@@ -23,6 +24,14 @@ const REASONS: Reason[] = ["sick", "sick", "sick", "child_sick", "reserve", "oth
 function absence(db: DB, teacherId: string, date: string, reason: Reason, createdAt: string, from = 0, to = 10, note: string | null = null) {
   db.absences.push({ id: nextId(db), teacherId, date, periodFrom: from, periodTo: to, reason, note, status: "active", createdAt });
 }
+
+/** Study material + practice attached to the seeded tests (packed into details, like the teacher form does). */
+export const seededMathDetails = () => packDetails(
+  "מחשבון מותר. להביא כלי כתיבה.",
+  "נגזרות, פרק 4:\n• כללי גזירה: סכום, מכפלה ומנה\n• נגזרת של פונקציה מורכבת\n• משוואת המשיק לגרף הפונקציה\n• חקירת פונקציה: נקודות קיצון",
+  "תרגילים 1–8 בעמוד 112 בספר\nדף תרגול מסכם: נגזרות ומשיקים\nתרגול מקוון: נגזרות | https://www.geogebra.org/",
+);
+export const seededLitDetails = () => packDetails("", "שירה עברית: ביאליק, רחל ולאה גולדברג. אמצעים אומנותיים ופרשנות.", "ניתוח שני שירים מהרשימה\nשאלות חזרה מהמחברת");
 
 export function seedDB(): DB {
   const db = emptyDB();
@@ -89,12 +98,12 @@ export function seedDB(): DB {
   const lessonAt = (cls: string, date: string, teacher: string) => db.lessons.find((l) => l.day === dayIndex(date) && l.classIds.includes(cls) && l.teacherId === teacher);
   const d2 = schoolDaysAfter(T0, 2), d3 = schoolDaysAfter(T0, 3), d5 = schoolDaysAfter(T0, 5), d7 = schoolDaysAfter(T0, 7);
   const mathY2 = lessonAt("cls_y2", d2, "tch_dana");
-  ev({ kind: "exam", title: "מבחן במתמטיקה", details: "פרקים 1–3, מחשבון מותר", date: d2, period: mathY2?.period ?? 2, targetIds: ["cls_y2"], teacherId: "tch_dana", requestedBy: "tch_dana" });
+  ev({ kind: "exam", title: "מבחן במתמטיקה — נגזרות (פרק 4)", details: seededMathDetails(), date: d2, period: mathY2?.period ?? 2, targetIds: ["cls_y2"], teacherId: "tch_dana", requestedBy: "tch_dana" });
   ev({ kind: "assignment", title: "הגשת עבודה בהיסטוריה", date: d3, targetIds: ["cls_y1", "cls_y2"], teacherId: "tch_noa", requestedBy: "tch_noa" });
   ev({ kind: "event", title: "יום ספורט שכבתי", details: "להביא כובע ובקבוק מים", date: d5, scope: "grades", targetIds: ["grade_9"], room: "מגרש הספורט" });
   ev({ kind: "lesson", title: "תגבור במתמטיקה לקראת המבחן", date: d2, starts: "15:20", ends: "16:00", targetIds: ["cls_y2"], teacherId: "tch_yael", room: "חדר 22" });
   const litY2 = lessonAt("cls_y2", d7, "tch_michal");
-  ev({ kind: "exam", title: "מבחן בספרות", details: "שירה עברית", date: d7, period: litY2?.period ?? 4, targetIds: ["cls_y2"], teacherId: "tch_michal", requestedBy: "tch_michal", status: "approved", createdAt: new Date(Date.now() - 2 * 3600_000).toISOString() });
+  ev({ kind: "exam", title: "מבחן בספרות", details: seededLitDetails(), date: d7, period: litY2?.period ?? 4, targetIds: ["cls_y2"], teacherId: "tch_michal", requestedBy: "tch_michal", status: "approved", createdAt: new Date(Date.now() - 2 * 3600_000).toISOString() });
 
   // 6. a vacation day waiting for approval
 

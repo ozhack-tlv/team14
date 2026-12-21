@@ -3,14 +3,15 @@ import { cookies } from "next/headers";
 import { AlertsBar } from "@/components/AlertsBar";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { DivisionBadge, Empty, Notice, Shell, Skeleton, btnGhostSm } from "@/components/ui";
+import { DivisionBadge, Notice, Shell, Skeleton, btnGhostSm } from "@/components/ui";
 import { sql } from "@/lib/db";
-import { addDays, currentOrNextSchoolDay, dayIndex, formatDate, formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
+import { addDays, currentOrNextSchoolDay, dayIndex, formatShort, formatStamp, isSchoolDay, nextSchoolDay, todayIL, weekdayName } from "@/lib/dates";
 import { classDay } from "@/lib/schedule/run";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DayView, WeekView } from "@/components/Timetable";
 import { classEvents } from "@/lib/events";
-import { EVENT_KINDS, eventWhen, visibleTo, type EventKind } from "@/lib/eventKinds";
+import { eventWhen, visibleTo, type EventKind } from "@/lib/eventKinds";
+import { UpcomingEvents } from "@/components/UpcomingEvents";
 import { chooseClass } from "./actions";
 
 export default function StudentPage({ searchParams }: PageProps<"/student">) {
@@ -64,7 +65,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
           .map((n) => ({ date: n.date as string, sort: String(n.period_from ?? 0).padStart(2, "0"), kind: (n.tab === "exams" ? "exam" : "event") as EventKind, text: n.text as string })),
         ...visibleTo(extra, selected).map((e) => ({
           date: e.date, sort: e.starts ?? String(e.period ?? 0).padStart(2, "0"), kind: e.kind,
-          text: [e.title, eventWhen(e), e.room, e.details].filter(Boolean).join(", "),
+          text: [e.title, eventWhen(e), e.room, e.details].filter(Boolean).join(", "), event: e,
         })),
       ].sort((a, b) => a.date.localeCompare(b.date) || a.sort.localeCompare(b.sort))
     : [];
@@ -102,7 +103,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
           {showToday && <Link href={`/student?day=${todayReal}`} aria-current={dayMode && picked === todayReal ? "page" : undefined} className={tab(dayMode && picked === todayReal)}>היום</Link>}
           <Link href={`/student?day=${next}`} aria-current={dayMode && picked === next ? "page" : undefined} className={tab(dayMode && picked === next)}>{next === addDays(todayReal, 1) ? "מחר" : weekdayName(next)}</Link>
           <Link href={`/student?d=week&week=${weekStart}`} aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
-          <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>מבחנים</Link>
+          <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>שבועיים קדימה</Link>
         </nav>
 
         {!isEvents && (
@@ -131,36 +132,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
           <Notice tone="warn">העדכונים ליום הזה עוד לא פורסמו, לכן מוצגת המערכת הקבועה.{picked === next && nowIL() < "21:30" ? " הפרסום מתוכנן להיום ב־21:30." : ""}</Notice>
         )}
 
-        {isEvents ? <EventsList items={events} />
+        {isEvents ? <UpcomingEvents items={events} />
           : isWeek ? <WeekView days={days} names={names} selected={selected} time={time} weekDates={weekDates} />
           : days.map((d) => <DayView key={d.date} {...d} time={time} selected={selected} published={pub ? formatStamp(pub.published_at as string) : null} />)}
 
       </div>
     </Shell>
-  );
-}
-
-type ListItem = { date: string; kind: EventKind; text: string };
-function EventsList({ items }: { items: ListItem[] }) {
-  if (!items.length) return <Empty>אין מבחנים, הגשות או אירועים בשבועיים הקרובים.</Empty>;
-  const dates = [...new Set(items.map((i) => i.date))];
-  return (
-    <section aria-labelledby="ev-h" className="overflow-hidden rounded-xl border border-line bg-card">
-      <h2 id="ev-h" className="border-b border-line px-4 py-3 text-lg font-bold">מבחנים, הגשות ואירועים בשבועיים הקרובים</h2>
-      {dates.map((d) => (
-        <section key={d} className="border-b border-line px-4 py-2.5 last:border-0">
-          <h3 className="text-sm font-bold text-primary">{formatDate(d)}</h3>
-          <ul className="mt-1 flex flex-col gap-1.5">
-            {items.filter((i) => i.date === d).map((i, k) => (
-              <li key={k} className="flex items-start gap-2">
-                <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${EVENT_KINDS[i.kind].cls}`}><span aria-hidden>{EVENT_KINDS[i.kind].icon}</span>{EVENT_KINDS[i.kind].text}</span>
-                <span>{i.text.replace(/^\d{1,2}\.\d{1,2}\.\d{4},\s*/, "").replace(/\s*\*$/, "")}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </section>
   );
 }
 

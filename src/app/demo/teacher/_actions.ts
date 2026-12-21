@@ -9,6 +9,8 @@ import { notifyAdmins, subjectName, teacherName } from "@/app/demo/_lib/core";
 import { setGuide } from "@/app/demo/_lib/pending";
 import { BELLS } from "@/app/demo/_lib/school";
 import { classNames, myGroups } from "./_data";
+import { packDetails } from "@/lib/eventMaterials";
+import { CLASSES } from "@/app/demo/_lib/school";
 
 const LOGIN = "/demo/teacher/login";
 const REASONS = ["sick", "child_sick", "reserve", "other"] as const;
@@ -210,7 +212,7 @@ export function requestTask(fd: FormData): TaskResult {
     }
 
     const title = kind === "other" ? `${what} (${g.subject})` : g.subject;
-    const details = str(fd, "details").trim().slice(0, 300);
+    const details = packDetails(str(fd, "details").slice(0, 300), str(fd, "material").slice(0, 800), str(fd, "practice").slice(0, 800));
     // a whole-class "group" is stored as the class itself (no group), so every student of the class sees it
     const same = (e: DB["events"][number]) => g.groupId ? e.groupId === g.groupId
       : e.groupId === null && e.targetIds.join() === g.classIds.join() && (e.title === g.subject || e.title.endsWith(`(${g.subject})`));
@@ -219,9 +221,17 @@ export function requestTask(fd: FormData): TaskResult {
 
     db.events.push({
       id: nextId(db), kind: kind as EventKind, title, details, date, starts, ends, period, scope: "classes", targetIds: g.classIds,
-      groupId: g.groupId, teacherId: u.uid, room: null, requestedBy: u.uid, status: "pending", adminNote: null, createdAt: nowISO(),
+      groupId: g.groupId, teacherId: u.uid, room: null, requestedBy: u.uid,
+      // Demo only: the guided try-out has no separate approval step for tests, so the new test / event is
+      // published right away and the class gets a (simulated) alert. The real site still waits for the admin.
+      status: "approved", adminNote: null, createdAt: nowISO(),
     });
-    notifyAdmins(db, `בקשה לאישור: ${u.name}`, `${EVENT_KINDS[kind as EventKind].text}: ${title}, ${formatShort(date)}`);
+    const kindText = EVENT_KINDS[kind as EventKind].text;
+    for (const cls of g.classIds) {
+      const name = CLASSES.find((c) => c.id === cls)?.name ?? cls;
+      db.pushes.push({ id: nextId(db), to: `תלמידי ${name}`, role: "student", classId: cls, title: `חדש במערכת: ${kindText}`,
+        body: `${title}, ${formatShort(date)}. לחצו עליו במערכת כדי לראות את החומר והתרגולים.`, url: `/demo/student?day=${date}`, createdAt: nowISO() });
+    }
     return { url: "/demo/teacher/tasks?sent=1" };
   });
 }

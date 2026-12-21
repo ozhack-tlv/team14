@@ -4,6 +4,8 @@ import { formatShort, weekdayName } from "@/lib/dates";
 import type { DayLesson } from "@/lib/schedule/run";
 import { changeLabels, dayRange, studentDay, type StudentItem } from "@/lib/schedule/studentView";
 import { EVENT_KINDS, eventWhen, visibleTo, type DayEvent } from "@/lib/eventKinds";
+import { EventDetailsButton } from "@/components/EventDetails";
+import { detailsSummary } from "@/lib/eventMaterials";
 
 // The student timetable: a day as a readable list, a week as a grid (wide) or per-day lists (phones).
 // Pure rendering, no data access, so it can be reused and checked with sample data.
@@ -107,18 +109,21 @@ function EventLine({ e, inLesson }: { e: DayEvent; inLesson?: boolean }) {
   const k = EVENT_KINDS[e.kind];
   const when = e.period === null ? eventWhen(e) : "";
   const meta = [e.room, e.teacher].filter(Boolean).join(", ");
+  const summary = detailsSummary(e.details);
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${inLesson ? "rounded-md bg-primary-soft/70 px-2 py-1" : ""}`}>
-      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
-      <span className="font-semibold">{e.title}</span>
-      {(when || meta || e.details) && (
-        <span className="basis-full text-sm text-muted">
-          {when && <span dir="ltr" className="tnum inline-block">{when}</span>}
-          {meta && <span>{when ? ", " : ""}{meta}</span>}
-          {e.details && <span className="text-fg">{when || meta ? " · " : ""}{e.details}</span>}
-        </span>
-      )}
-    </div>
+    <EventDetailsButton e={e} className="px-1 py-0.5">
+      <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${inLesson ? "rounded-md bg-primary-soft/70 px-2 py-1" : ""}`}>
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
+        <span className="font-semibold">{e.title}</span>
+        {(when || meta || summary) && (
+          <span className="basis-full text-sm text-muted">
+            {when && <span dir="ltr" className="tnum inline-block">{when}</span>}
+            {meta && <span>{when ? ", " : ""}{meta}</span>}
+            {summary && <span className="text-fg">{when || meta ? " · " : ""}{summary}</span>}
+          </span>
+        )}
+      </span>
+    </EventDetailsButton>
   );
 }
 
@@ -213,10 +218,12 @@ export function WeekView({ days, names, selected, time, weekDates, base = "/stud
 function EventChip({ e }: { e: DayEvent }) {
   const k = EVENT_KINDS[e.kind];
   return (
-    <div className="py-0.5 leading-tight">
-      <span className={`me-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 text-[11px] font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
-      <span className="font-semibold">{e.title}</span> <span dir="ltr" className="tnum inline-block text-xs text-muted">{eventWhen(e)}</span>
-    </div>
+    <EventDetailsButton e={e}>
+      <span className="block py-0.5 leading-tight">
+        <span className={`me-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 text-[11px] font-semibold ${k.cls}`}><span aria-hidden>{k.icon}</span>{k.text}</span>
+        <span className="font-semibold">{e.title}</span> <span dir="ltr" className="tnum inline-block text-xs text-muted">{eventWhen(e)}</span>
+      </span>
+    </EventDetailsButton>
   );
 }
 
