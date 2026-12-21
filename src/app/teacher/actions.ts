@@ -57,10 +57,14 @@ export async function reportAbsence(formData: FormData) {
 }
 
 export async function cancelAbsence(formData: FormData) {
-  const { teacherId: uid } = await requireTeacher();
+  const { teacherId: uid, name } = await requireTeacher();
   const id = Number(formData.get("id"));
   if (!Number.isInteger(id)) return;
-  await sql`update absences set status = 'cancelled' where id = ${id} and teacher_id = ${uid}`;
+  const [a] = await sql`update absences set status = 'cancelled' where id = ${id} and teacher_id = ${uid} and status = 'active'
+                        returning date::text as date`;
+  // the admin may already have arranged a substitute: tell them the teacher is coming after all
+  if (a && a.date >= todayIL())
+    await notifyAdmins(`ביטול היעדרות: ${name}`, `${name} מגיע/ה בכל זאת ב־${formatShort(a.date as string)}. אם שובץ מחליף, אפשר להחזיר את השיעור בלוח הבקרה.`);
   revalidatePath("/teacher");
 }
 
@@ -143,10 +147,12 @@ export async function declineSubstitution(formData: FormData) {
 
 // Back from open-ended reserve duty: cancel the remaining reserve days from the given date on.
 export async function returnFromReserve(formData: FormData) {
-  const { teacherId } = await requireTeacher();
+  const { teacherId, name } = await requireTeacher();
   const from = String(formData.get("from") ?? "");
   const date = /^\d{4}-\d{2}-\d{2}$/.test(from) && from >= todayIL() ? from : todayIL();
-  await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and reason = 'reserve' and status = 'active' and date >= ${date}::date`;
+  const back = await sql`update absences set status = 'cancelled' where teacher_id = ${teacherId} and reason = 'reserve' and status = 'active' and date >= ${date}::date
+                         returning id`;
+  if (back.length) await notifyAdmins(`חזרה ממילואים: ${name}`, `${name} חוזר/ת ללמד מ־${formatShort(date)}. אם שובצו מחליפים, אפשר להחזיר את השיעורים בלוח הבקרה.`);
   revalidatePath("/teacher");
   redirect("/teacher?returned=1");
 }

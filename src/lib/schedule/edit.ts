@@ -134,6 +134,12 @@ export async function applyDayEdit(date: string, edit: Edit): Promise<EditResult
     await notify(edit.teacherId, `שובצת כמחליף/ה ב${lessonName}`, `שעה ${t.period} בתאריך ${date.split("-").reverse().join(".")}.`);
   if (wv.status === "published" && edit.kind !== "note")
     await notify(t.originalTeacherId, "עודכנה מערכת השעות שלך", `${message} (${date.split("-").reverse().join(".")})`);
+  // the substitute who was taken off this lesson hears about it too
+  const before = original.get(edit.lessonId)!;
+  if (before.status === "substitute" && before.teacherId && before.teacherId !== t.teacherId)
+    await notify(before.teacherId, `בוטל השיבוץ שלך כמחליף/ה ב${lessonName}`, `שעה ${before.period} בתאריך ${date.split("-").reverse().join(".")}. אין צורך להגיע.`);
+  else if (before.status === "substitute" && t.teacherId === before.teacherId && t.period !== null && t.period !== before.period)
+    await notify(t.teacherId, `מילוי המקום שלך הועבר לשעה ${t.period}`, `${lessonName}, במקום שעה ${before.period}, בתאריך ${date.split("-").reverse().join(".")}.`);
   alertAfter(async () => { if (wv.status === "published") await alertCancellations(date); await alertStaff(); });
   return { ok: true, message };
 }
