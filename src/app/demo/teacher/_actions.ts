@@ -6,6 +6,7 @@ import { DECLINE_REASONS } from "@/lib/substitution";
 import { EVENT_KINDS, TEACHER_KINDS, type EventKind } from "@/lib/eventKinds";
 import { mutate, nextId, nowISO, type DB, type Reason } from "@/app/demo/_lib/store";
 import { notifyAdmins, subjectName, teacherName } from "@/app/demo/_lib/core";
+import { setGuide } from "@/app/demo/_lib/pending";
 import { BELLS } from "@/app/demo/_lib/school";
 import { classNames, myGroups } from "./_data";
 
@@ -55,6 +56,7 @@ export function reportAbsence(fd: FormData): string {
     if (dates.length)
       notifyAdmins(db, `דיווח היעדרות: ${u.name}`, `${REASON_HE[reason] ?? reason}, ${formatShort(dates[0])}${dates.length > 1 ? ` עד ${formatShort(dates[dates.length - 1])}` : ""}${from > 0 || to < 10 ? `, שעות ${from}–${to}` : ""}`);
     const late = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) >= "20:00" && dates[0] === nextSchoolDay();
+    if (dates.length) setGuide({ kind: "reported", date: dates[0] });
     return late ? "/demo/teacher?reported=late" : "/demo/teacher?reported=1";
   });
 }

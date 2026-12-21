@@ -7,6 +7,8 @@ import type { ViewRow } from "@/lib/schedule/run";
 import { classDivision, className, subjectName, teacherName, versionRows } from "@/app/demo/_lib/core";
 import { DemoLoading, DemoShell, adminNav } from "@/app/demo/_lib/ui";
 import { markDeclineHandled, publish, recompute } from "./_actions";
+import { defaultAdminDate, pendingLessons } from "@/app/demo/_lib/pending";
+import { ApproveAllBar, CleanEmpty, PendingList } from "./_pending";
 import { GetForm, Submit, TIMES, useAct, useAdmin, useSP } from "./_parts";
 
 type Todo = {
@@ -24,7 +26,7 @@ export default function DemoAdminPage() {
   const today = todayIL();
   const next = nextSchoolDay();
   const dateParam = sp.str("date");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : next;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : defaultAdminDate(db);
   const div = sp.str("div") === "middle" || sp.str("div") === "high" ? sp.str("div") : "";
   const showAll = sp.str("show") === "all";
 
@@ -55,7 +57,9 @@ export default function DemoAdminPage() {
     }
   }
   const affected = [...affectedMap.values()].sort((a, b) => a.period - b.period);
-  const affectedIds = new Set(affected.map((l) => l.id));
+  const pending = pendingLessons(db, date);
+  const pendingIds = new Set(pending.map((l) => l.lessonId));
+  const affectedIds = new Set([...affected.map((l) => l.id), ...pendingIds]);
   const lessonHref = (lessonId: string, classId: string, sub: boolean) =>
     `/demo/admin/schedules?view=class&mode=day&date=${date}&id=${classId}&edit=${lessonId}${sub ? "&sub=1" : ""}`;
 
@@ -66,7 +70,7 @@ export default function DemoAdminPage() {
       href: `/demo/admin/schedules?view=teacher&mode=day&date=${date}&id=${d.teacherId}&edit=${d.lessonId}&sub=1`, action: "בחירת מחליף אחר",
       declineId: d.id, state: "substitute" as StateKey,
     })),
-    ...affected.map((l) => ({
+    ...affected.filter((l) => !pendingIds.has(l.id)).map((l) => ({
       key: `a${l.id}`, period: l.period, time: TIMES.get(l.period) ?? "", classes: l.classes,
       subject: l.subject, problem: `${l.teacher} נעדר/ת, אין עדיין מחליף`, divisions: l.divisions, open: true,
       href: lessonHref(l.id, l.classId, false), action: "טיפול",
@@ -122,6 +126,15 @@ export default function DemoAdminPage() {
           </nav>
         </div>
 
+        {pending.length > 0 && (
+          <section aria-labelledby="pend-h" className="flex flex-col gap-3">
+            <h2 id="pend-h" className="sr-only">שיעורים שמחכים לאישור</h2>
+            <ApproveAllBar date={date} count={pending.filter((p) => !div || p.divisions.includes(div)).length} />
+            <PendingList date={date} div={div} />
+          </section>
+        )}
+        {pending.length === 0 && declines.length === 0 && affected.length === 0 && <CleanEmpty />}
+
         {errMsg && <Notice tone="danger">{errMsg}</Notice>}
         {sp.has("published") && <Notice tone="success">המערכת פורסמה. תלמידים ומורים רואים אותה עכשיו.</Notice>}
         {sp.has("computed") && <Notice tone="success">נשמרה טיוטה עם הצעות לשיעורים הפתוחים. התלמידים לא רואים אותה עד הפרסום.</Notice>}
@@ -131,9 +144,7 @@ export default function DemoAdminPage() {
           </Notice>
         )}
 
-        {nothing ? (
-          <p className="rounded-lg border border-line bg-card px-4 py-3 text-sm"><span className="font-semibold">אין שינויים ליום הזה.</span> <span className="text-muted">אין היעדרויות מדווחות, והתלמידים רואים את המערכת הקבועה.</span></p>
-        ) : (
+        {nothing || !version ? null : (
           <div className={`flex flex-col items-stretch gap-x-4 gap-y-2.5 rounded-lg border bg-card px-4 py-3 sm:flex-row sm:items-center ${vStatus === "draft" ? "draft-frame border-transparent" : "border-line"}`}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
               {vStatus === "published" ? <StateTag state="published" /> : vStatus === "draft" ? <StateTag state="draft" text="טיוטה, טרם פורסמה" /> : <StateTag state="regular" text="עוד לא טופל" />}
@@ -169,7 +180,7 @@ export default function DemoAdminPage() {
           </dl>
         )}
 
-        {!nothing && (
+        {!nothing && visible.length > 0 && (
           <section id="todo" aria-labelledby="todo-h" className="overflow-hidden rounded-lg border border-line bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <h2 id="todo-h" className="text-lg font-bold">{showAll ? "כל השינויים ביום" : "דורש טיפול"}</h2>

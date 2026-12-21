@@ -1,10 +1,12 @@
 "use client";
 import { Badge, Card, Empty, Notice, btn, btnGhostSm, input } from "@/components/ui";
-import { formatDate, formatShort, nextSchoolDay, todayIL } from "@/lib/dates";
+import { formatDate, formatShort, todayIL } from "@/lib/dates";
 import { teacherName } from "@/app/demo/_lib/core";
 import { DemoLoading, DemoShell, adminNav } from "@/app/demo/_lib/ui";
 import { adminReportAbsence, cancelAbsenceAdmin, decideVacation, setSickDays } from "../_actions";
 import { GetForm, Submit, useAct, useAdmin, useSP } from "../_parts";
+import { defaultAdminDate, pendingLessons } from "@/app/demo/_lib/pending";
+import { ApproveAllBar, CleanEmpty, PendingList } from "../_pending";
 
 const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
 
@@ -16,7 +18,8 @@ export default function DemoAbsencesPage() {
   const { db, user } = s;
 
   const dateRaw = sp.str("date");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : nextSchoolDay();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : defaultAdminDate(db);
+  const pending = pendingLessons(db, date);
   const today = todayIL();
   const activeTeachers = db.teachers.filter((t) => t.active).sort((a, b) => a.fullName.localeCompare(b.fullName, "he"));
   const dayAbsences = db.absences.filter((a) => a.date === date && a.status === "active");
@@ -40,6 +43,13 @@ export default function DemoAbsencesPage() {
         {sp.has("added") && <Notice tone="success">ההיעדרות נרשמה.</Notice>}
         {sp.has("vac") && <Notice tone="success">בקשת יום הבחירה עודכנה.</Notice>}
         {sp.has("saved") && <Notice tone="success">מכסת ימי המחלה עודכנה.</Notice>}
+
+        {pending.length > 0 ? (
+          <section aria-label="שיעורים שמחכים לאישור" className="flex flex-col gap-3">
+            <ApproveAllBar date={date} count={pending.length} />
+            <PendingList date={date} />
+          </section>
+        ) : <CleanEmpty />}
 
         {pendingVac.length > 0 && (
           <Card className="flex flex-col gap-3 border-warn/40 bg-warn-soft/30">
@@ -67,8 +77,9 @@ export default function DemoAbsencesPage() {
           </Card>
         )}
 
-        <Card className="flex flex-col gap-3">
-          <h2 className="text-lg font-bold">רישום היעדרות למורה</h2>
+        <details className="rounded-2xl border border-line bg-card">
+          <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold">רישום היעדרות למורה (על ידי ההנהלה)</summary>
+        <div className="flex flex-col gap-3 border-t border-line p-4">
           <form action={act(adminReportAbsence)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
             <label className="text-sm text-muted">מורה
               <select name="teacherId" className={input + " mt-1"}>
@@ -89,7 +100,8 @@ export default function DemoAbsencesPage() {
             <input type="hidden" name="hours" value="all" />
             <Submit className={btn} pendingText="רושם…">רישום היעדרות</Submit>
           </form>
-        </Card>
+        </div>
+        </details>
 
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-bold">היעדרויות ביום {formatShort(date)} ({dayAbsences.length})</h2>

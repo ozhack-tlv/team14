@@ -6,6 +6,17 @@ import { currentOrNextSchoolDay, dayIndex, nextSchoolDay, todayIL } from "../src
 import { emptyDB } from "../src/app/demo/_lib/db";
 import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
 import { seedDB } from "../src/app/demo/_lib/seed";
+import { approveAll, approveSubstitute, pendingLessons, pendingTotal, simulateAbsence } from "../src/app/demo/_lib/pending";
+import type { DB } from "../src/app/demo/_lib/db";
+
+/** A teacher who teaches י׳2 that day reports a full-day absence. */
+function reportFor(db: DB, date: string) {
+  const teacherId = db.lessons.find((l) => l.isActive && l.day === dayIndex(date) && l.classIds.includes("cls_y2") && l.teacherId
+    && !db.absences.some((a) => a.date === date && a.status === "active" && a.teacherId === l.teacherId))!.teacherId!;
+  const a = { id: 90000 + db.absences.length, teacherId, date, periodFrom: 0, periodTo: 10, reason: "sick" as const, note: null, status: "active" as const, createdAt: new Date().toISOString() };
+  db.absences.push(a);
+  return a;
+}
 import { CLASSES, WEEKLY_LESSONS } from "../src/app/demo/_lib/school";
 
 afterEach(() => vi.useRealTimers());
@@ -48,13 +59,12 @@ describe.each(["2026-12-20T05:00:00Z", "2026-12-22T05:00:00Z", "2026-12-24T05:00
     const v0 = db.versions.find((v) => v.date === T0 && v.status === "published")!;
     expect(db.featured.teacherId).toBeTruthy();
     expect(db.daily.some((d) => d.versionId === v0.id && d.teacherId === db.featured.teacherId && d.status === "substitute")).toBe(true);
-    // an absence reported after publishing, still open
-    expect(db.absences.some((a) => a.date === T0 && a.status === "active" && a.createdAt > v0.publishedAt!)).toBe(true);
-    // tomorrow waits for the engine; requests wait for approval
-    expect(db.absences.filter((a) => a.date === T1 && a.reason !== "reserve").length).toBe(2);
+    // a fresh demo starts clean: nothing waits for the admin, the visitor reports an absence themselves
+    expect(db.absences.some((a) => a.date > T0 && a.status === "active")).toBe(false);
     expect(db.versions.some((v) => v.date === T1)).toBe(false);
-    expect(db.events.some((e) => e.status === "pending")).toBe(true);
-    expect(db.vacations.some((v) => v.status === "pending")).toBe(true);
+    expect(db.events.some((e) => e.status === "pending")).toBe(false);
+    expect(db.vacations.some((v) => v.status === "pending")).toBe(false);
+    expect(pendingTotal(db)).toBe(0);
     // a fresh demo starts quiet
     expect(db.pushes).toEqual([]);
     expect(JSON.stringify(db).length).toBeLessThan(1_500_000);
@@ -66,7 +76,8 @@ describe("demo logic (ported from the server)", () => {
     at("2026-12-22T05:00:00Z");
     const db = seedDB();
     const T0 = currentOrNextSchoolDay(todayIL());
-    const open = db.absences.find((a) => a.date === T0 && a.status === "active" && a.createdAt > db.versions.find((v) => v.date === T0 && v.status === "published")!.publishedAt!)!;
+    // a teacher of י׳2 reports sick after publishing
+    const open = reportFor(db, T0);
     const lesson = db.lessons.find((l) => l.day === dayIndex(T0) && l.teacherId === open.teacherId && l.classIds.includes("cls_y2"))!;
     const { candidates, blocked } = rankSubstitutes(db, T0, lesson.id);
     expect(blocked).toBeNull();
@@ -102,11 +113,71 @@ describe("demo logic (ported from the server)", () => {
     at("2026-12-22T05:00:00Z");
     const db = seedDB();
     const T1 = nextSchoolDay(currentOrNextSchoolDay(todayIL()));
+    reportFor(db, T1); // absences now arrive when a teacher reports one
     const { versionId, result } = computeDraft(db, T1, { deadlineMs: 300 });
     expect(result.violations).toEqual([]);
     expect(result.placed.some((p) => p.status !== "regular")).toBe(true);
     expect(publishVersion(db, versionId)).toEqual({ ok: true });
     expect(db.versions.find((v) => v.id === versionId)!.status).toBe("published");
     expect(db.notifications.length).toBeGreaterThan(0);
+  });
+});
+
+describe("simple approval: inline recommendation, one-tap approve, approve all", () => {
+  it("a reported absence shows the recommended substitute, and one tap makes it live for the students", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const T0 = currentOrNextSchoolDay(todayIL());
+    reportFor(db, T0);
+    const pending = pendingLessons(db, T0);
+    expect(pending.length).toBeGreaterThan(0);
+    expect(pendingTotal(db)).toBe(pending.length);
+    const item = pending.find((p) => p.classIds.includes("cls_y2"))!;
+    expect(item.recommended).toBeTruthy();
+    expect(item.recommended!.pills).toContain("פנוי");
+
+    const r = approveSubstitute(db, T0, item.lessonId);
+    expect(r.ok).toBe(true);
+    const seen = classDay(db, "cls_y2", T0, dayIndex(T0)).lessons.find((l) => l.originalPeriod === item.period && !l.groupId)!;
+    expect(seen.status).toBe("substitute");
+    expect(seen.teacher).toBe(item.recommended!.name);
+    expect(db.pushes.some((p) => p.role === "student" && p.classId === "cls_y2")).toBe(true);
+    expect(db.notifications.some((n) => n.teacherId === item.recommended!.teacherId && n.title.startsWith("שובצת כמחליף/ה"))).toBe(true);
+    expect(pendingLessons(db, T0).some((p) => p.lessonId === item.lessonId)).toBe(false);
+  });
+
+  it("approving on a day with no version yet publishes only the approved lessons", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const T1 = nextSchoolDay(currentOrNextSchoolDay(todayIL()));
+    reportFor(db, T1);
+    const pending = pendingLessons(db, T1);
+    expect(pending.length).toBeGreaterThan(1);
+    const [first, second] = pending;
+    expect(approveSubstitute(db, T1, first.lessonId).ok).toBe(true);
+    const pub = db.versions.find((v) => v.date === T1 && v.status === "published")!;
+    expect(pub).toBeTruthy();
+    // the other lesson is still waiting, not cancelled by the engine
+    expect(pendingLessons(db, T1).map((p) => p.lessonId)).toContain(second.lessonId);
+    const row = db.daily.find((d) => d.versionId === pub.id && d.lessonId === second.lessonId)!;
+    expect(row.status).toBe("regular");
+  });
+
+  it("approve all approves every pending recommendation, with no substitute double-booked", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const sim = simulateAbsence(db)!;
+    expect(sim).toBeTruthy();
+    const before = pendingLessons(db, sim.date);
+    expect(before.length).toBeGreaterThan(1);
+    const r = approveAll(db, sim.date);
+    expect(r.approved).toBe(before.length);
+    expect(pendingLessons(db, sim.date)).toEqual([]);
+    expect(pendingTotal(db)).toBe(0);
+    const pub = db.versions.find((v) => v.date === sim.date && v.status === "published")!;
+    const subs = db.daily.filter((d) => d.versionId === pub.id && d.status === "substitute");
+    const slots = subs.map((d) => `${d.teacherId}:${d.period}`);
+    expect(new Set(slots).size).toBe(slots.length);
+    expect(db.pushes.some((p) => p.role === "student")).toBe(true);
   });
 });

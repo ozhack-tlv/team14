@@ -67,7 +67,7 @@ const MIDDLE_TEACHERS: [Teacher, string][] = [
 ];
 const HIGH_TEACHERS: [Teacher, string][] = [
   [T("dana", "דנה כהן"), "math"], [T("rachel", "רחל גרין"), "eng"], [T("yossi", "יוסי מזרחי"), "lashon"],
-  [T("noa", "נועה שפירא"), "hist"], [T("michal", "מיכל אברהם"), "lit"], [T("avner", "אבנר טל"), "tanach"],
+  [T("noa", "נועה שפירא"), "hist"], [T("michal", "יונתן הראל"), "lit"], [T("avner", "אבנר טל"), "tanach"],
   [T("sigal", "סיגל נחום"), "civ"], [T("or", "אור בן חיים"), "pe"],
 ];
 const MAJOR_TEACHERS: [Teacher, string][] = [

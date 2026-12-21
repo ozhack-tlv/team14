@@ -8,6 +8,7 @@ import { NavLink } from "@/components/NavLink";
 import { Skeleton } from "@/components/ui";
 import { getDB, mutate, resetDemo, useDB, type DB, type Push } from "./store";
 import { USERS } from "./school";
+import { pendingTotal, readGuide, setGuide, type Guide } from "./pending";
 
 export const teacherNav = [
   { href: "/demo/teacher", label: "בית" },
@@ -97,13 +98,58 @@ export function DemoLoading({ nav, wide }: { nav?: { href: string; label: string
 /** The thin live-demo bar on top of every /demo page. */
 export function DemoBanner() {
   const router = useRouter();
+  const db = useDB();
+  const waiting = db ? pendingTotal(db) : 0;
   return (
     <div className="border-b border-primary/15 bg-primary-soft print:hidden">
-      <div className="mx-auto flex max-w-7xl items-center gap-2.5 px-4 py-1.5">
+      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 py-1.5 sm:gap-2.5 sm:px-4">
         <span aria-hidden className="relative flex size-2.5 shrink-0"><span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50 motion-reduce:animate-none" /><span className="relative inline-flex size-2.5 rounded-full bg-success" /></span>
-        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-primary-strong sm:text-sm">מצב התנסות חי — <span dir="ltr" className="font-serif">SchoolFlow</span></p>
-        <Link href="/demo" className="shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-primary hover:underline">החלפת תפקיד</Link>
-        <button type="button" onClick={() => { resetDemo(); router.push("/demo"); }} className="shrink-0 rounded-md border border-primary/30 bg-card px-2.5 py-1 text-sm font-semibold text-primary transition-colors hover:border-primary">איפוס דמו</button>
+        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-primary-strong sm:text-sm"><span className="hidden sm:inline">מצב התנסות חי — </span><span dir="ltr" className="font-serif">SchoolFlow</span></p>
+        <Link href="/demo" className="shrink-0 rounded-md px-1.5 py-1 text-[13px] font-semibold text-primary hover:underline sm:px-2 sm:text-sm">החלפת תפקיד</Link>
+        <Link href="/demo/admin" onClick={() => mutate((d) => { d.me.admin = true; })} className="relative shrink-0 rounded-md px-1.5 py-1 text-[13px] font-semibold text-primary hover:underline sm:px-2 sm:text-sm" aria-label={waiting ? `הנהלה, ${waiting} שיעורים מחכים לאישור` : "הנהלה"}>
+          הנהלה
+          {waiting > 0 && <span className="absolute -top-1 -end-1.5 grid min-w-[18px] animate-bounce place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-[18px] text-white motion-reduce:animate-none">{waiting}</span>}
+        </Link>
+        <Link href="/" className="shrink-0 rounded-md border border-primary/30 bg-card px-2 py-1 text-[13px] font-semibold text-primary transition-colors hover:border-primary sm:text-sm">מעבר למערכת האמיתית</Link>
+        <button type="button" onClick={() => { resetDemo(); setGuide(null); router.push("/demo"); }} aria-label="איפוס דמו" className="shrink-0 rounded-md px-1.5 py-1 text-[13px] font-semibold text-muted transition-colors hover:text-primary sm:text-sm">איפוס</button>
+      </div>
+    </div>
+  );
+}
+
+/** The guided journey: after a report, jump to the admin; after approval, jump to the student. */
+export function DemoGuide() {
+  const router = useRouter();
+  const [guide, setG] = useState<Guide | null>(null);
+  useEffect(() => {
+    const sync = () => setG(readGuide());
+    sync();
+    window.addEventListener("demo-guide", sync);
+    return () => window.removeEventListener("demo-guide", sync);
+  }, []);
+  if (!guide) return null;
+  const reported = guide.kind === "reported";
+  const go = () => {
+    mutate((d) => {
+      if (reported) d.me.admin = true;
+      else if (guide.classId) { if (d.me.classId !== guide.classId) d.me.groups = null; d.me.classId = guide.classId; }
+    });
+    setGuide(null);
+    router.push(reported ? `/demo/admin?date=${guide.date}` : `/demo/student?day=${guide.date}`);
+  };
+  return (
+    <div role="status" aria-live="assertive" className="pointer-events-none fixed inset-x-0 bottom-3 z-50 mx-auto flex max-w-lg px-3 print:hidden">
+      <div className="enter pointer-events-auto flex w-full flex-col gap-2.5 rounded-2xl border border-primary/20 bg-fg p-3.5 text-white shadow-[0_18px_40px_-14px_rgb(41_37_45/0.6)] sm:flex-row sm:items-center">
+        <p className="min-w-0 flex-1 font-bold leading-snug">
+          {reported ? "הדיווח נשלח! החליפו למנהלת לאשר" : "השיבוץ אושר! החליפו לתלמיד לראות את המערכת וההתראה"}
+          {!reported && <span className="block text-xs font-medium text-white/70">המערכת והתלמידים עודכנו בזמן אמת</span>}
+        </p>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={go} className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-white px-4 font-bold text-primary-strong transition hover:bg-primary-soft sm:flex-none">
+            {reported ? "לאישור בהנהלה" : "לצפייה אצל התלמיד"} <span aria-hidden>←</span>
+          </button>
+          <button type="button" onClick={() => setGuide(null)} aria-label="סגירה" className="grid size-9 shrink-0 place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white">✕</button>
+        </div>
       </div>
     </div>
   );

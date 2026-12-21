@@ -4,9 +4,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Badge, Card, Empty, btn, btnGhost, input } from "@/components/ui";
 import { currentOrNextSchoolDay, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
 import { DECLINE_REASONS } from "@/lib/substitution";
+import { mutate } from "@/app/demo/_lib/store";
 import { DemoLoading, DemoShell, teacherNav, useDemoTeacher } from "@/app/demo/_lib/ui";
 import { cancelAbsence, declineSubstitution, returnFromReserve } from "./_actions";
 import { balance, myAbsences, myDay, myDivisions, mySubs, unreadCount } from "./_data";
+
+const enterAdmin = () => mutate((d) => { d.me.admin = true; });
 
 const REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
 
@@ -64,8 +67,12 @@ export default function TeacherHome() {
         </dl>
 
         {sp.get("denied") && <p className="rounded-xl bg-danger-soft p-4 font-medium text-danger">אין לך הרשאה לאזור ההנהלה.</p>}
-        {sp.get("reported") === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">הדיווח התקבל בהצלחה. מערכת השעות תתעדכן באופן אוטומטי.</p>}
-        {sp.get("reported") === "late" && <p className="rounded-xl bg-warn-soft p-4 font-medium text-warn">הדיווח התקבל כדיווח מאוחר (אחרי 20:00). ההנהלה תטפל בו בעדכון ממוקד.</p>}
+        {(sp.get("reported") === "1" || sp.get("reported") === "late") && (
+          <div role="status" className="enter flex flex-col gap-3 rounded-2xl border border-success/25 bg-success-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="font-semibold text-success">{sp.get("reported") === "late" ? "הדיווח התקבל (דיווח מאוחר). " : "הדיווח נשלח! "}ההנהלה כבר רואה את ההמלצה של המערכת למחליף.</p>
+            <Link href="/demo/admin" onClick={() => enterAdmin()} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 font-bold text-white hover:bg-primary-strong">עבור להנהלה לראות את השיבוץ קופץ ←</Link>
+          </div>
+        )}
         {sp.get("returned") === "1" && <p role="status" className="rounded-xl bg-success-soft p-4 font-medium text-success">החזרה עודכנה. ימי המילואים שאחריה בוטלו.</p>}
         {sp.get("declined") === "1" && <p className="rounded-xl bg-success-soft p-4 font-medium text-success">ההנהלה קיבלה את ההסבר שלך ותמצא מחליף אחר.</p>}
         {declineErr && <p role="alert" className="rounded-xl bg-danger-soft p-4 font-medium text-danger">{declineErr}</p>}

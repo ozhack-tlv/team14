@@ -59,7 +59,7 @@ export function seedDB(): DB {
   const C = late.teacherId!;
   const roomL = y2.find((l) => l !== first && l !== mid && l !== late && l.period >= 2);
   absence(db, A, T0, "sick", atIL(addDays(T0, -1), "18:12"));
-  for (let i = 0, d = T0; i < 8; i++, d = schoolDaysAfter(d, 1)) absence(db, B, d, "reserve", atIL(addDays(T0, -3), "09:30"), 0, 10, "מילואים, עד הודעה חדשה");
+  absence(db, B, T0, "reserve", atIL(addDays(T0, -3), "09:30"), 0, 10, "מילואים, עד הודעה חדשה");
   // published the evening before (never "in the future": on a Saturday the next school day is tomorrow)
   const pubAt = new Date(Math.min(new Date(atIL(addDays(T0, -1), "21:30")).getTime(), Date.now() - 3 * 3600_000)).toISOString();
   const v0 = computeDraft(db, T0, { at: new Date(new Date(pubAt).getTime() - 80 * 60_000).toISOString() }).versionId;
@@ -78,13 +78,8 @@ export function seedDB(): DB {
       }
   publishVersion(db, v0, pubAt);
 
-  // 3. a new absence after publishing: still open on the dashboard ("דורש טיפול")
-  const morning = T0 === today ? new Date(Math.min(Date.now() - 5 * 60_000, new Date(atIL(T0, "06:52")).getTime())).toISOString() : new Date(Date.now() - 30 * 60_000).toISOString();
-  absence(db, C, T0, "sick", morning, 0, 10, null);
-
-  // 4. the next school day: absences waiting for "הצעת פתרונות לכל השיעורים"
-  absence(db, [A, B, C].includes("tch_tamar") ? "tch_moshe" : "tch_tamar", T1, "child_sick", new Date(Date.now() - 50 * 60_000).toISOString());
-  absence(db, "tch_avner", T1, "other", new Date(Date.now() - 20 * 60_000).toISOString(), 3, 6, "השתלמות");
+  // 3 + 4. a fresh demo starts clean: nothing waits for the admin. The visitor reports an absence
+  //    themselves (as a teacher, or with "שלח דיווח הדגמה מהיר") and watches the recommendation pop in.
 
   // 5. tests, events and requests
   const ev = (o: Partial<DB["events"][number]>) => db.events.push({
@@ -99,10 +94,9 @@ export function seedDB(): DB {
   ev({ kind: "event", title: "יום ספורט שכבתי", details: "להביא כובע ובקבוק מים", date: d5, scope: "grades", targetIds: ["grade_9"], room: "מגרש הספורט" });
   ev({ kind: "lesson", title: "תגבור במתמטיקה לקראת המבחן", date: d2, starts: "15:20", ends: "16:00", targetIds: ["cls_y2"], teacherId: "tch_yael", room: "חדר 22" });
   const litY2 = lessonAt("cls_y2", d7, "tch_michal");
-  ev({ kind: "exam", title: "מבחן בספרות", details: "שירה עברית", date: d7, period: litY2?.period ?? 4, targetIds: ["cls_y2"], teacherId: "tch_michal", requestedBy: "tch_michal", status: "pending", createdAt: new Date(Date.now() - 2 * 3600_000).toISOString() });
+  ev({ kind: "exam", title: "מבחן בספרות", details: "שירה עברית", date: d7, period: litY2?.period ?? 4, targetIds: ["cls_y2"], teacherId: "tch_michal", requestedBy: "tch_michal", status: "approved", createdAt: new Date(Date.now() - 2 * 3600_000).toISOString() });
 
   // 6. a vacation day waiting for approval
-  db.vacations.push({ id: nextId(db), teacherId: "tch_noa", date: schoolDaysAfter(T0, 12), status: "pending", createdAt: new Date(Date.now() - 26 * 3600_000).toISOString() });
 
   db.pushes = [];
   return db;

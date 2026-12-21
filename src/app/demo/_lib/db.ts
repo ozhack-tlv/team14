@@ -50,7 +50,7 @@ export type DB = {
   featured: { teacherId: string | null };
 };
 
-const KEY = "schoolflow-demo-db-v2";
+const KEY = "schoolflow-demo-db-v3";
 const VERSION = 2;
 
 export function emptyDB(): DB {
