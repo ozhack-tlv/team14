@@ -24,6 +24,12 @@ export default function Home() {
           </Link>
         ))}
       </div>
+      <div className="flex justify-center">
+        <Link href="/demo" className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-4 py-2 text-sm font-semibold text-primary-strong transition-colors hover:border-primary">
+          <span aria-hidden className="inline-block size-2 rounded-full bg-success" />
+          מצב התנסות חי (בלי סיסמה)
+        </Link>
+      </div>
     </main>
   );
 }

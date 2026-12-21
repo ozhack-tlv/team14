@@ -110,7 +110,10 @@ export async function applyDayEdit(date: string, edit: Edit): Promise<EditResult
       break;
   }
 
-  const violations = validate(input, placed).map((v) => v.message);
+  // Refuse only problems this edit CREATES. Problems the day already had (e.g. an absence reported after
+  // publishing leaves the absent teacher's other lessons waiting) must not block fixing them one by one.
+  const already = new Set(validate(input, [...original.values()]).map((v) => v.message));
+  const violations = validate(input, placed).map((v) => v.message).filter((m) => !already.has(m));
   // a changed room must be free at that period (the validator only checks moved lessons)
   const { blockOf } = buildBlocks(input.lessons);
   for (const p of placed) {

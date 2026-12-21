@@ -141,7 +141,7 @@ function LessonLine({ l, p }: { l: StudentItem; p: number }) {
 export type WeekDay = { date: string; lessons: DayLesson[]; external: { period: number; subject: string }[]; events?: DayEvent[] };
 type CellItem = { t: string; changed: boolean; cancelled: boolean };
 
-export function WeekView({ days, names, selected, time, weekDates }: { days: WeekDay[]; names: string[]; selected: Set<string>; time: Time; weekDates: string[] }) {
+export function WeekView({ days, names, selected, time, weekDates, base = "/student" }: { days: WeekDay[]; names: string[]; selected: Set<string>; time: Time; weekDates: string[]; base?: string }) {
   const views = new Map(days.map((d) => [d.date, studentDay(d.lessons, selected)]));
   const cell = (d: WeekDay, p: number): CellItem[] => {
     const items = views.get(d.date)!.find((x) => x.period === p)?.items ?? [];
@@ -164,7 +164,7 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
           <thead className="bg-bg">
             <tr>
               <th scope="col" className="w-14 py-2 text-xs font-semibold text-muted">שעה</th>
-              {days.map((d, i) => <th key={d.date} scope="col" className="py-2 font-bold"><Link href={`/student?day=${d.date}`} className="hover:text-primary">{names[i]} <span className="tnum text-xs font-normal text-muted">{d.date.slice(8, 10)}.{d.date.slice(5, 7)}</span></Link></th>)}
+              {days.map((d, i) => <th key={d.date} scope="col" className="py-2 font-bold"><Link href={`${base}?day=${d.date}`} className="hover:text-primary">{names[i]} <span className="tnum text-xs font-normal text-muted">{d.date.slice(8, 10)}.{d.date.slice(5, 7)}</span></Link></th>)}
             </tr>
           </thead>
           <tbody>
@@ -189,7 +189,7 @@ export function WeekView({ days, names, selected, time, weekDates }: { days: Wee
           const ps = periods.filter((p) => cell(d, p).length);
           return (
             <section key={d.date} aria-label={`${weekdayName(d.date)} ${formatShort(d.date)}`} className="overflow-hidden rounded-xl border border-line bg-card">
-              <Link href={`/student?day=${d.date}`} className="flex items-center justify-between border-b border-line bg-bg px-3 py-2 font-bold hover:text-primary">
+              <Link href={`${base}?day=${d.date}`} className="flex items-center justify-between border-b border-line bg-bg px-3 py-2 font-bold hover:text-primary">
                 <span>יום {names[i]} <span className="tnum text-sm font-normal text-muted">{formatShort(d.date)}</span></span>
                 <span dir={ps.length ? "ltr" : undefined} className="tnum text-xs font-normal text-muted">{ps.length ? `${hhmm(time, ps[0], "starts")}–${hhmm(time, ps[ps.length - 1], "ends")}` : "אין שיעורים"}</span>
               </Link>

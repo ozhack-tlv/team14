@@ -1,26 +1,112 @@
-import { describe, expect, it } from "vitest";
-import { SEED, rank, studentDay, type State } from "../src/app/demo/data";
+// The public /demo runs the real engine on a fictional school in the browser. These tests check that the
+// fictional school is sound and that a fresh demo always tells the story the demo screens rely on.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { validate } from "../src/lib/engine/validator";
+import { currentOrNextSchoolDay, dayIndex, nextSchoolDay, todayIL } from "../src/lib/dates";
+import { emptyDB } from "../src/app/demo/_lib/db";
+import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
+import { seedDB } from "../src/app/demo/_lib/seed";
+import { CLASSES, WEEKLY_LESSONS } from "../src/app/demo/_lib/school";
 
-describe("/demo substitute ranking (same rules as the real admin screen)", () => {
-  it("picks the free teacher who teaches the subject and knows the class", () => {
-    const best = rank(SEED, "l2").find((c) => c.available)!;
-    expect(best.name).toBe("נועה שפירא");
-    expect(best.score).toBe(80);
-    // a teacher of the same subject who is teaching at that hour is never offered
-    expect(rank(SEED, "l2").find((c) => c.name === "אלון ברק")?.available).toBe(false);
+afterEach(() => vi.useRealTimers());
+const at = (iso: string) => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date(iso)); };
+
+describe("the fictional school", () => {
+  it("has a full weekly timetable with no clashes on any day", () => {
+    const db = emptyDB();
+    for (let day = 0; day <= 5; day++) {
+      let date = todayIL();
+      while (dayIndex(date) !== day) date = new Date(new Date(`${date}T12:00:00Z`).getTime() + 864e5).toISOString().slice(0, 10);
+      const input = loadEngineInput(db, date, []);
+      expect(input.lessons.length).toBeGreaterThan(30);
+      expect(validate(input, placedFromRows(input, []))).toEqual([]);
+    }
   });
-  it("a second substitution the same day costs points, and a refusal removes the teacher", () => {
-    const s: State = { ...SEED, cases: [{ ...SEED.cases[0], status: "assigned", sub: "noa" }, { lessonId: "l6", absent: "michal", reason: "sick", reportedAt: "09:00", status: "open", declined: [] }] };
-    expect(rank(s, "l6").find((c) => c.available)).toMatchObject({ name: "נועה שפירא", score: 70 });
-    const declined: State = { ...s, cases: [s.cases[0], { ...s.cases[1], declined: ["noa"] }] };
-    expect(rank(declined, "l6").find((c) => c.available)?.name).not.toBe("נועה שפירא");
+  it("gives every class lessons every school day", () => {
+    for (const c of CLASSES) for (let day = 0; day <= 5; day++)
+      expect(WEEKLY_LESSONS.some((l) => l.day === day && l.classIds.includes(c.id))).toBe(true);
   });
-  it("the student sees only their majors, the late start, and the substitute once assigned", () => {
-    const day = studentDay(SEED);
-    expect(day.map((r) => r.lesson.subject)).not.toContain("פיזיקה");
-    expect(day[0].state).toBe("cancelled");
-    expect(day.find((r) => r.lesson.id === "l2")?.state).toBe("pending");
-    const after = studentDay({ ...SEED, cases: [{ ...SEED.cases[0], status: "assigned", sub: "noa" }] });
-    expect(after.find((r) => r.lesson.id === "l2")).toMatchObject({ state: "substitute", teacher: "נועה שפירא" });
+});
+
+// Sunday to Friday, morning, in Israel.
+describe.each(["2026-12-20T05:00:00Z", "2026-12-22T05:00:00Z", "2026-12-24T05:00:00Z", "2026-12-25T05:00:00Z", "2026-12-26T09:00:00Z"])("a fresh demo on %s", (now) => {
+  it("tells the whole story", () => {
+    at(now);
+    const db = seedDB();
+    const today = todayIL(), T0 = currentOrNextSchoolDay(today), T1 = nextSchoolDay(T0);
+
+    // history for the reports, published the evening before
+    expect(db.versions.filter((v) => v.status === "published" && v.date < T0).length).toBeGreaterThan(15);
+    // today for י׳2: late start, a substitute and a room change, all published
+    const day = classDay(db, "cls_y2", T0, dayIndex(T0));
+    expect(day.published).toBe(true);
+    const first = day.lessons.filter((l) => !l.groupId).sort((a, b) => a.originalPeriod - b.originalPeriod)[0];
+    expect(first.status).toBe("cancelled");
+    expect(day.lessons.some((l) => l.status === "substitute")).toBe(true);
+    expect(day.lessons.some((l) => l.roomChanged)).toBe(true);
+    // a demo teacher has a substitution waiting
+    const v0 = db.versions.find((v) => v.date === T0 && v.status === "published")!;
+    expect(db.featured.teacherId).toBeTruthy();
+    expect(db.daily.some((d) => d.versionId === v0.id && d.teacherId === db.featured.teacherId && d.status === "substitute")).toBe(true);
+    // an absence reported after publishing, still open
+    expect(db.absences.some((a) => a.date === T0 && a.status === "active" && a.createdAt > v0.publishedAt!)).toBe(true);
+    // tomorrow waits for the engine; requests wait for approval
+    expect(db.absences.filter((a) => a.date === T1 && a.reason !== "reserve").length).toBe(2);
+    expect(db.versions.some((v) => v.date === T1)).toBe(false);
+    expect(db.events.some((e) => e.status === "pending")).toBe(true);
+    expect(db.vacations.some((v) => v.status === "pending")).toBe(true);
+    // a fresh demo starts quiet
+    expect(db.pushes).toEqual([]);
+    expect(JSON.stringify(db).length).toBeLessThan(1_500_000);
+  });
+});
+
+describe("demo logic (ported from the server)", () => {
+  it("assigning a substitute notifies that teacher and shows up for the students", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const T0 = currentOrNextSchoolDay(todayIL());
+    const open = db.absences.find((a) => a.date === T0 && a.status === "active" && a.createdAt > db.versions.find((v) => v.date === T0 && v.status === "published")!.publishedAt!)!;
+    const lesson = db.lessons.find((l) => l.day === dayIndex(T0) && l.teacherId === open.teacherId && l.classIds.includes("cls_y2"))!;
+    const { candidates, blocked } = rankSubstitutes(db, T0, lesson.id);
+    expect(blocked).toBeNull();
+    const best = candidates.find((c) => c.available)!;
+    expect(best).toBeTruthy();
+    expect(candidates.filter((c) => !c.available).every((c) => c.bad.length > 0)).toBe(true);
+
+    const r = applyDayEdit(db, T0, { kind: "substitute", lessonId: lesson.id, teacherId: best.teacherId });
+    expect(r.ok).toBe(true);
+    expect(db.notifications.some((n) => n.teacherId === best.teacherId && n.title.startsWith("שובצת כמחליף/ה"))).toBe(true);
+    expect(db.pushes.some((p) => p.teacherId === best.teacherId)).toBe(true);
+    const seen = classDay(db, "cls_y2", T0, dayIndex(T0)).lessons.find((l) => l.originalPeriod === lesson.period && !l.groupId)!;
+    expect(seen.status).toBe("substitute");
+  });
+
+  it("cancelling a lesson in a published day alerts that class's students once", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const T0 = currentOrNextSchoolDay(todayIL());
+    const lesson = db.lessons.find((l) => l.day === dayIndex(T0) && l.classIds.includes("cls_t1") && l.period === 4)!;
+    expect(applyDayEdit(db, T0, { kind: "cancel", lessonId: lesson.id }).ok).toBe(true);
+    const alerts = db.pushes.filter((p) => p.role === "student");
+    expect(alerts.map((p) => p.classId)).toEqual(["cls_t1"]);
+    expect(alerts[0].title).toContain("בוטל שיעור");
+    applyDayEdit(db, T0, { kind: "note", lessonId: lesson.id, note: "x" });
+    expect(db.pushes.filter((p) => p.role === "student").length).toBe(1);
+    // putting it back tells them it is on again
+    expect(applyDayEdit(db, T0, { kind: "restore", lessonId: lesson.id }).ok).toBe(true);
+    expect(db.pushes.filter((p) => p.role === "student").at(-1)!.title).toContain("חזר למערכת");
+  });
+
+  it("the engine handles tomorrow and the draft can be published", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const T1 = nextSchoolDay(currentOrNextSchoolDay(todayIL()));
+    const { versionId, result } = computeDraft(db, T1, { deadlineMs: 300 });
+    expect(result.violations).toEqual([]);
+    expect(result.placed.some((p) => p.status !== "regular")).toBe(true);
+    expect(publishVersion(db, versionId)).toEqual({ ok: true });
+    expect(db.versions.find((v) => v.id === versionId)!.status).toBe("published");
+    expect(db.notifications.length).toBeGreaterThan(0);
   });
 });
