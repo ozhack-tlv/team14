@@ -117,9 +117,8 @@ export function DemoBanner() {
   );
 }
 
-/** The guided journey: after a report, jump to the admin; after approval, jump to the student. */
-export function DemoGuide() {
-  const router = useRouter();
+/** The guided-journey popup state (null when it is not shown). */
+export function useGuide(): Guide | null {
   const [guide, setG] = useState<Guide | null>(null);
   useEffect(() => {
     const sync = () => setG(readGuide());
@@ -127,6 +126,13 @@ export function DemoGuide() {
     window.addEventListener("demo-guide", sync);
     return () => window.removeEventListener("demo-guide", sync);
   }, []);
+  return guide;
+}
+
+/** The guided journey: after a report, jump to the admin; after approval, jump to the student. */
+export function DemoGuide() {
+  const router = useRouter();
+  const guide = useGuide();
   if (!guide) return null;
   const reported = guide.kind === "reported";
   const go = () => {
@@ -168,11 +174,19 @@ export function DemoToasts() {
     const fresh = db.pushes.filter((p) => p.id > seen.current!);
     seen.current = Math.max(seen.current, max);
     if (!fresh.length) return;
+    // While the guided popup ("הדיווח נשלח!..." / "השיבוץ אושר!...") is on screen, the simulated phone
+    // alerts at the top would repeat it, so they are skipped (and not shown later either).
+    if (readGuide()) return;
     setToasts((t) => [...t, ...fresh].slice(-2));
     const ids = fresh.map((p) => p.id);
     const timer = setTimeout(() => setToasts((t) => t.filter((x) => !ids.includes(x.id))), 7000);
     return () => clearTimeout(timer);
   }, [db]);
+  useEffect(() => {
+    const sync = () => { if (readGuide()) setToasts([]); };
+    window.addEventListener("demo-guide", sync);
+    return () => window.removeEventListener("demo-guide", sync);
+  }, []);
   const open = (p: Push) => {
     // see it through that person's eyes
     mutate((d) => {

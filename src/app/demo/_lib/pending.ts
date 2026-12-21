@@ -157,18 +157,25 @@ export function simulateAbsence(db: DB): { date: string; teacherId: string; name
 // ── the guided journey (teacher reports -> admin approves -> student sees) ──
 export type Guide = { kind: "reported" | "approved"; date: string; classId?: string; at: number };
 const GKEY = "schoolflow-demo-guide";
+// Fallback when sessionStorage is blocked (private mode / blocked site data): keep the guide in memory for this tab.
+let memoryGuide: Guide | null = null;
+let storageBlocked = false;
 export function setGuide(g: Omit<Guide, "at"> | null) {
+  memoryGuide = g ? { ...g, at: Date.now() } : null;
   try {
-    if (g) sessionStorage.setItem(GKEY, JSON.stringify({ ...g, at: Date.now() }));
+    if (g) sessionStorage.setItem(GKEY, JSON.stringify(memoryGuide));
     else sessionStorage.removeItem(GKEY);
-  } catch { /* private mode */ }
+    storageBlocked = false;
+  } catch { storageBlocked = true; /* private mode: the in-memory copy is used */ }
   if (typeof window !== "undefined") window.dispatchEvent(new Event("demo-guide"));
 }
 export function readGuide(): Guide | null {
-  try {
-    const raw = sessionStorage.getItem(GKEY);
-    if (!raw) return null;
-    const g = JSON.parse(raw) as Guide;
-    return Date.now() - g.at < 15 * 60_000 ? g : null;
-  } catch { return null; }
+  let g: Guide | null = memoryGuide;
+  if (!storageBlocked) {
+    try {
+      const raw = sessionStorage.getItem(GKEY);
+      g = raw ? (JSON.parse(raw) as Guide) : null;
+    } catch { storageBlocked = true; }
+  }
+  return g && Date.now() - g.at < 15 * 60_000 ? g : null;
 }

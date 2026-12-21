@@ -5,7 +5,7 @@ import { Badge, Card, Empty, btn, btnGhost, input } from "@/components/ui";
 import { currentOrNextSchoolDay, formatDate, nextSchoolDay, todayIL } from "@/lib/dates";
 import { DECLINE_REASONS } from "@/lib/substitution";
 import { mutate } from "@/app/demo/_lib/store";
-import { DemoLoading, DemoShell, teacherNav, useDemoTeacher } from "@/app/demo/_lib/ui";
+import { DemoLoading, DemoShell, teacherNav, useDemoTeacher, useGuide } from "@/app/demo/_lib/ui";
 import { cancelAbsence, declineSubstitution, returnFromReserve } from "./_actions";
 import { balance, myAbsences, myDay, myDivisions, mySubs, unreadCount } from "./_data";
 
@@ -18,6 +18,7 @@ export default function TeacherHome() {
   const s = useDemoTeacher();
   const sp = useSearchParams();
   const router = useRouter();
+  const guide = useGuide();
   if (!s) return <DemoLoading nav={teacherNav} />;
   const { db, user } = s;
   const uid = user.teacherId;
@@ -67,7 +68,7 @@ export default function TeacherHome() {
         </dl>
 
         {sp.get("denied") && <p className="rounded-xl bg-danger-soft p-4 font-medium text-danger">אין לך הרשאה לאזור ההנהלה.</p>}
-        {(sp.get("reported") === "1" || sp.get("reported") === "late") && (
+        {(sp.get("reported") === "1" || sp.get("reported") === "late") && guide?.kind !== "reported" && (
           <div role="status" className="enter flex flex-col gap-3 rounded-2xl border border-success/25 bg-success-soft p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="font-semibold text-success">{sp.get("reported") === "late" ? "הדיווח התקבל (דיווח מאוחר). " : "הדיווח נשלח! "}ההנהלה כבר רואה את ההמלצה של המערכת למחליף.</p>
             <Link href="/demo/admin" onClick={() => enterAdmin()} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 font-bold text-white hover:bg-primary-strong">עבור להנהלה לראות את השיבוץ קופץ ←</Link>
