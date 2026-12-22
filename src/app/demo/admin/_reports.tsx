@@ -15,7 +15,11 @@ export function ReportedAbsences({ date }: { date: string }) {
   if (!reports.length) return null;
   // the pending cards of the displayed day already show these lessons with their "אישור" button
   const shownHere = new Set(pendingLessons(db, date).map((p) => p.absentId));
-  const rest = reports.filter((r) => !(r.date === date && r.waiting > 0 && shownHere.has(r.teacherId)));
+  const allClear = pendingLessons(db, date).length === 0;
+  const rest = reports
+    .filter((r) => !(r.date === date && r.waiting > 0 && shownHere.has(r.teacherId)))
+    // nothing waits on this day ("הכל מסודר כרגע"): a report whose lessons are already covered adds nothing
+    .filter((r) => !(allClear && r.date === date && r.waiting === 0 && r.lessons > 0));
   // something is waiting on another day and this day shows the "all clear" box: say where it waits
   const elsewhere = pendingLessons(db, date).length === 0 && reports.some((r) => r.waiting > 0 && r.date !== date);
   if (!rest.length && !elsewhere) return null;

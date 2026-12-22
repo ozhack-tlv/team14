@@ -6,6 +6,7 @@ import type { DivisionId, DivisionPolicy, LessonStatus } from "@/lib/engine/type
 import type { EventKind } from "@/lib/eventKinds";
 import { TEACHERS, WEEKLY_LESSONS, type Teacher, type WeeklyLesson } from "./school";
 import { seededLitDetails, seededMathDetails } from "./seed";
+import { todayIL } from "@/lib/dates";
 
 export type Reason = "sick" | "child_sick" | "reserve" | "other" | "vacation";
 export type Absence = { id: number; teacherId: string; date: string; periodFrom: number; periodTo: number; reason: Reason; note: string | null; status: "active" | "cancelled"; createdAt: string; reported?: boolean };
@@ -55,6 +56,8 @@ export type DB = {
   me: { classId: string | null; groups: string[] | null; teacherId: string | null; admin: boolean };
   /** the teacher who has a substitution waiting today (suggested first on the demo login) */
   featured: { teacherId: string | null };
+  /** the calendar day (YYYY-MM-DD, Israel) this demo world was built for */
+  seededOn?: string;
 };
 
 const KEY = "schoolflow-demo-db-v3";
@@ -92,12 +95,23 @@ function load(): DB {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const db = JSON.parse(raw) as DB;
-      if (db.v === VERSION) { upgradeSaved(db); return db; }
+      // built for another day (or before the day was saved): start today's demo fresh
+      if (db && db.v === VERSION && db.seededOn === todayIL() && isComplete(db)) { upgradeSaved(db); return db; }
     }
   } catch { /* a broken save = a fresh demo */ }
-  const db = seedFn ? seedFn() : emptyDB();
+  const db = freshDB();
   save(db);
   return db;
+}
+function freshDB(): DB {
+  const db = seedFn ? seedFn() : emptyDB();
+  db.seededOn = todayIL();
+  return db;
+}
+/** A saved demo must have all of its tables (a partial/corrupt save is rebuilt instead of crashing a page). */
+function isComplete(db: DB): boolean {
+  return [db.lessons, db.teachers, db.absences, db.versions, db.daily, db.unresolved, db.notifications,
+    db.declines, db.vacations, db.events].every(Array.isArray) && !!db.me && !!db.policies;
 }
 /**
  * Saved demos from before study material / practice existed: give the two seeded tests their material,
@@ -133,7 +147,7 @@ export function mutate<T>(fn: (db: DB) => T): T {
 }
 
 export function resetDemo() {
-  current = seedFn ? seedFn() : emptyDB();
+  current = freshDB();
   save(current);
   listeners.forEach((l) => l());
 }

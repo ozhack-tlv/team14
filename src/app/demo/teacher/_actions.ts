@@ -63,7 +63,7 @@ export function reportAbsence(fd: FormData): string {
     if (dates.length)
       notifyAdmins(db, `דיווח היעדרות: ${u.name}`, `${REASON_HE[reason] ?? reason}, ${formatShort(dates[0])}${dates.length > 1 ? ` עד ${formatShort(dates[dates.length - 1])}` : ""}${from > 0 || to < 10 ? `, שעות ${from}–${to}` : ""}`);
     const late = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) >= "20:00" && dates[0] === nextSchoolDay();
-    if (dates.length) setGuide({ kind: "reported", date: dates[0] });
+    if (dates.length) setGuide({ kind: "reported", date: dates[0], follow: true });
     return late ? "/demo/teacher?reported=late" : "/demo/teacher?reported=1";
   });
 }

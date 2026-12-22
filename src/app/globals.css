@@ -116,6 +116,11 @@ details[open] > summary.disclose::after { transform: rotate(-135deg) translateY(
   gap: 0.625rem;
   transition: bottom 180ms ease;
 }
+/* The /demo guided banner spans the full bottom edge: leave room to scroll the page's last buttons above it */
+body:has([role="status"][aria-live="assertive"].fixed.bottom-3) main { padding-bottom: 13rem; }
+@media (min-width: 640px) {
+  body:has([role="status"][aria-live="assertive"].fixed.bottom-3) main { padding-bottom: 8rem; }
+}
 /* The /demo guided banner spans the full bottom edge: lift the button above it */
 body:has([role="status"][aria-live="assertive"].fixed.bottom-3) .a11y-widget { bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 640px) {

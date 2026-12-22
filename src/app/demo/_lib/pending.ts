@@ -155,13 +155,20 @@ export function simulateAbsence(db: DB): { date: string; teacherId: string; name
 }
 
 // ── the guided journey (teacher reports -> admin approves -> student sees) ──
-export type Guide = { kind: "reported" | "approved"; date: string; classId?: string; at: number };
+export type Guide = {
+  kind: "reported" | "approved"; date: string; classId?: string; at: number;
+  /** the page the popup belongs to (undefined for popups saved by an older version) */
+  path?: string;
+  /** the action navigates to another page: the first page it lands on becomes the popup's page */
+  follow?: boolean;
+};
 const GKEY = "schoolflow-demo-guide";
 // Fallback when sessionStorage is blocked (private mode / blocked site data): keep the guide in memory for this tab.
 let memoryGuide: Guide | null = null;
 let storageBlocked = false;
 export function setGuide(g: Omit<Guide, "at"> | null) {
-  memoryGuide = g ? { ...g, at: Date.now() } : null;
+  const path = typeof window !== "undefined" ? window.location.pathname : undefined;
+  memoryGuide = g ? { path, ...g, at: Date.now() } : null;
   try {
     if (g) sessionStorage.setItem(GKEY, JSON.stringify(memoryGuide));
     else sessionStorage.removeItem(GKEY);
@@ -243,4 +250,22 @@ export function reportedAbsences(db: DB): AbsenceReport[] {
         periodFrom: a.periodFrom, periodTo: a.periodTo, lessons: mine.length, waiting, covered: mine.length - waiting,
       };
     });
+}
+
+/**
+ * Called when the demo moves to another page. A popup stays only on the page it was made for (or, for a report
+ * that moved the teacher to their home page, on that page); once the visitor goes elsewhere it is closed,
+ * so it never covers buttons on the next screen.
+ */
+export function guideOnNavigate(pathname: string) {
+  const g = readGuide();
+  if (!g) return;
+  if (g.path === undefined) { setGuide({ ...g, path: pathname }); return; }
+  if (g.path === pathname) return;
+  if (g.follow) {
+    memoryGuide = { ...g, path: pathname, follow: false };
+    try { if (!storageBlocked) sessionStorage.setItem(GKEY, JSON.stringify(memoryGuide)); } catch { storageBlocked = true; }
+    return;
+  }
+  setGuide(null);
 }

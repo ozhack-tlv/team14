@@ -1,14 +1,14 @@
 "use client";
 // Demo versions of the real app's chrome: the same Shell markup and navigation, pointed at /demo/...
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/Brand";
 import { NavLink } from "@/components/NavLink";
 import { Skeleton } from "@/components/ui";
 import { getDB, mutate, resetDemo, useDB, type DB, type Push } from "./store";
 import { USERS } from "./school";
-import { pendingTotal, readGuide, setGuide, type Guide } from "./pending";
+import { guideOnNavigate, pendingTotal, readGuide, setGuide, type Guide } from "./pending";
 
 export const teacherNav = [
   { href: "/demo/teacher", label: "בית" },
@@ -133,6 +133,9 @@ export function useGuide(): Guide | null {
 export function DemoGuide() {
   const router = useRouter();
   const guide = useGuide();
+  const pathname = usePathname();
+  // moving to another page closes a popup left from the previous screen
+  useEffect(() => { if (pathname) guideOnNavigate(pathname); }, [pathname]);
   if (!guide) return null;
   const reported = guide.kind === "reported";
   const go = () => {
