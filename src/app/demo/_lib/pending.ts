@@ -42,9 +42,8 @@ export function pendingLessons(db: DB, date: string): PendingLesson[] {
     for (const l of db.lessons) {
       if (!l.isActive || l.teacherId !== a.teacherId || l.day !== dow || l.period < a.periodFrom || l.period > a.periodTo) continue;
       const d = daily.get(l.id);
-      // covered: a substitute (or someone else) teaches it, it moved, or it was cancelled.
-      // Exception: the teacher reported again after it was handled, so it waits for approval once more.
-      if (d && !(d.teacherId === a.teacherId && d.status !== "cancelled") && !a.reopened?.includes(l.id)) continue;
+      // covered: a substitute (or someone else) teaches it, it moved, or it was cancelled
+      if (d && !(d.teacherId === a.teacherId && d.status !== "cancelled")) continue;
       if (out.has(l.id)) continue;
       out.set(l.id, {
         date, lessonId: l.id, period: l.period,
@@ -112,36 +111,9 @@ export function approveSubstitute(db: DB, date: string, lessonId: string, teache
   ensureLive(db, date);
   const r = applyDayEdit(db, date, { kind: "substitute", lessonId, teacherId: pick });
   if (!r.ok) return { ok: false, approved: 0, classIds: [], names: [], error: r.errors.join(" ") };
-  clearReopened(db, date, lessonId);
   const name = teacherName(db, pick) ?? "";
   alertStudents(db, date, item.classIds, `שינוי במערכת: ${item.subject}, שעה ${item.period}`, `${name} יחליף/תחליף את ${item.absent}. המערכת שלכם כבר מעודכנת.`);
   return { ok: true, approved: 1, classIds: item.classIds, names: [name] };
-}
-
-/**
- * A teacher reports an absence again for a day whose lessons were already handled earlier in this demo
- * (a substitute was approved, or the lesson was cancelled). Those lessons wait for the admin's approval
- * again (the earlier substitute stays live for students until the admin approves the new one).
- */
-export function reopenCoveredLessons(db: DB, absenceId: number): number {
-  const a = db.absences.find((x) => x.id === absenceId);
-  if (!a) return 0;
-  const dow = dayIndex(a.date);
-  const wv = db.versions.filter((v) => v.date === a.date && v.status === "published").sort((x, y) => y.id - x.id)[0];
-  if (!wv) return 0;
-  const ids: string[] = [];
-  for (const l of db.lessons) {
-    if (!l.isActive || l.teacherId !== a.teacherId || l.day !== dow || l.period < a.periodFrom || l.period > a.periodTo) continue;
-    const d = db.daily.find((x) => x.versionId === wv.id && x.lessonId === l.id);
-    if (d && !(d.teacherId === a.teacherId && d.status !== "cancelled")) ids.push(l.id);
-  }
-  if (ids.length) a.reopened = ids;
-  return ids.length;
-}
-
-/** After the admin approved or cancelled a reopened lesson, it is handled again. */
-function clearReopened(db: DB, date: string, lessonId: string) {
-  for (const a of db.absences) if (a.date === date && a.reopened?.includes(lessonId)) a.reopened = a.reopened.filter((x) => x !== lessonId);
 }
 
 /** Cancel a lesson instead of finding a substitute (kept under "עוד אפשרויות"). */
@@ -151,7 +123,6 @@ export function cancelPendingLesson(db: DB, date: string, lessonId: string): App
   ensureLive(db, date);
   const r = applyDayEdit(db, date, { kind: "cancel", lessonId });
   if (!r.ok) return { ok: false, approved: 0, classIds: [], names: [], error: r.errors.join(" ") };
-  clearReopened(db, date, lessonId);
   return { ok: true, approved: 1, classIds: item.classIds, names: [] };
 }
 
@@ -207,6 +178,35 @@ export function readGuide(): Guide | null {
     } catch { storageBlocked = true; }
   }
   return g && Date.now() - g.at < 15 * 60_000 ? g : null;
+}
+
+// ── demo: a teacher who already reported (or whose lessons are already handled) on a date ──
+/**
+ * Can this teacher still demo an absence report on this date? False when they already have an active absence
+ * on it, when they have no lessons that day, or when all their lessons that day are already covered.
+ */
+export function canDemoAbsence(db: DB, teacherId: string, date: string): boolean {
+  const t = db.teachers.find((x) => x.id === teacherId && x.active);
+  if (!t) return false;
+  if (db.absences.some((a) => a.teacherId === teacherId && a.date === date && a.status === "active")) return false;
+  const dow = dayIndex(date);
+  const mine = db.lessons.filter((l) => l.isActive && l.teacherId === teacherId && l.day === dow);
+  if (!mine.length) return false;
+  const wv = db.versions.filter((v) => v.date === date && v.status === "published").sort((a, b) => b.id - a.id)[0];
+  if (!wv) return true;
+  return mine.some((l) => {
+    const d = db.daily.find((x) => x.versionId === wv.id && x.lessonId === l.id);
+    return !d || (d.teacherId === teacherId && d.status !== "cancelled");
+  });
+}
+
+/** Another teacher who can still demo an absence on this date (prefers one who teaches the demo class י׳2). */
+export function nextDemoTeacher(db: DB, date: string, except?: string | null): { id: string; name: string } | null {
+  const dow = dayIndex(date);
+  const count = (id: string, cls?: string) => db.lessons.filter((l) => l.isActive && l.day === dow && l.teacherId === id && (!cls || l.classIds.includes(cls))).length;
+  const pool = db.teachers.filter((t) => t.active && t.id !== except && canDemoAbsence(db, t.id, date));
+  pool.sort((a, b) => Number(count(b.id, "cls_y2") > 0) - Number(count(a.id, "cls_y2") > 0) || count(b.id) - count(a.id));
+  return pool[0] ? { id: pool[0].id, name: pool[0].fullName } : null;
 }
 
 // ── absence reports the admin must see, even when they leave no lesson to approve ──

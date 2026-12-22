@@ -6,7 +6,7 @@ import { currentOrNextSchoolDay, dayIndex, nextSchoolDay, todayIL } from "../src
 import { emptyDB } from "../src/app/demo/_lib/db";
 import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
 import { seedDB } from "../src/app/demo/_lib/seed";
-import { approveAll, approveSubstitute, reopenCoveredLessons, pendingLessons, pendingTotal, reportedAbsences, simulateAbsence } from "../src/app/demo/_lib/pending";
+import { approveAll, approveSubstitute, canDemoAbsence, nextDemoTeacher, pendingLessons, pendingTotal, reportedAbsences, simulateAbsence } from "../src/app/demo/_lib/pending";
 import { nextId, pushDate, type DB } from "../src/app/demo/_lib/db";
 
 /** A teacher who teaches י׳2 that day reports a full-day absence. */
@@ -255,25 +255,24 @@ describe("a teacher's absence report is visible to the admin", () => {
   });
 });
 
-describe("reporting the same absence again after it was handled", () => {
-  it("Yossi Mizrahi on Wednesday 23.12: after approval, a new report brings his lessons back for approval", () => {
+describe("demo teacher who already reported on a date", () => {
+  it("Yossi Mizrahi on Wednesday 23.12 after approval: he can no longer demo that day, another teacher can", () => {
     at("2026-12-22T07:42:00Z");
     const db = seedDB();
     const date = "2026-12-23";
-    const report = () => {
-      for (const a of db.absences) if (a.teacherId === "tch_yossi" && a.date === date && a.status === "active") a.status = "cancelled";
-      const id = nextId(db);
-      db.absences.push({ id, teacherId: "tch_yossi", date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: new Date().toISOString(), reported: true });
-      reopenCoveredLessons(db, id);
-    };
-    report();
-    const first = pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi");
-    expect(first.length).toBe(3);
+    expect(canDemoAbsence(db, "tch_yossi", date)).toBe(true);
+    db.absences.push({ id: nextId(db), teacherId: "tch_yossi", date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: new Date().toISOString(), reported: true });
+    expect(canDemoAbsence(db, "tch_yossi", date)).toBe(false);
+    expect(pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi").length).toBe(3);
     approveAll(db, date);
-    expect(pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi").length).toBe(0);
-    report();
-    const again = pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi");
-    expect(again.length).toBe(3);
-    expect(again.every((p) => p.recommended)).toBe(true);
+    expect(canDemoAbsence(db, "tch_yossi", date)).toBe(false);
+    const other = nextDemoTeacher(db, date, "tch_yossi")!;
+    expect(other).toBeTruthy();
+    expect(other.id).not.toBe("tch_yossi");
+    expect(canDemoAbsence(db, other.id, date)).toBe(true);
+    db.absences.push({ id: nextId(db), teacherId: other.id, date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: new Date().toISOString(), reported: true });
+    expect(pendingLessons(db, date).filter((p) => p.absentId === other.id).length).toBeGreaterThan(0);
+    // another day is unaffected for Yossi
+    expect(canDemoAbsence(db, "tch_yossi", "2026-12-24")).toBe(true);
   });
 });

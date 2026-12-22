@@ -1,12 +1,12 @@
 "use client";
 // The teacher's actions (src/app/teacher/actions.ts + task-actions.ts), line by line on the demo database.
 // Each returns where the real server action redirects to (or an error for the test form), so the pages behave the same.
-import { addDays, currentOrNextSchoolDay, formatShort, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
+import { addDays, currentOrNextSchoolDay, dayIndex, formatShort, isSchoolDay, nextSchoolDay, schoolYear, todayIL } from "@/lib/dates";
 import { DECLINE_REASONS } from "@/lib/substitution";
 import { EVENT_KINDS, TEACHER_KINDS, type EventKind } from "@/lib/eventKinds";
 import { mutate, nextId, nowISO, type DB, type Reason } from "@/app/demo/_lib/store";
 import { notifyAdmins, subjectName, teacherName } from "@/app/demo/_lib/core";
-import { reopenCoveredLessons, setGuide } from "@/app/demo/_lib/pending";
+import { canDemoAbsence, setGuide } from "@/app/demo/_lib/pending";
 import { BELLS } from "@/app/demo/_lib/school";
 import { classNames, myGroups } from "./_data";
 import { packDetails } from "@/lib/eventMaterials";
@@ -50,12 +50,14 @@ export function reportAbsence(fd: FormData): string {
       dates.push(d); n++;
     }
     const createdAt = nowISO();
+    // already reported (or already handled) for this day: don't replace it with a report the admin has nothing to approve
+    if (dates.length && !canDemoAbsence(db, u.uid, dates[0])
+        && (db.absences.some((a) => a.teacherId === u.uid && a.date === dates[0] && a.status === "active")
+          || db.lessons.some((l) => l.isActive && l.teacherId === u.uid && l.day === dayIndex(dates[0]))))
+      return fail("already");
     for (const date of dates) {
       for (const a of db.absences) if (a.teacherId === u.uid && a.date === date && a.status === "active") a.status = "cancelled";
-      const id = nextId(db);
-      db.absences.push({ id, teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt, reported: true });
-      // reported again after this day was already handled: bring the covered lessons back for approval
-      reopenCoveredLessons(db, id);
+      db.absences.push({ id: nextId(db), teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt, reported: true });
     }
     const REASON_HE: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד/ה", reserve: "מילואים", other: "אחר" };
     if (dates.length)
