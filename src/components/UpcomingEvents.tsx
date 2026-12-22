@@ -1,4 +1,4 @@
-// The student's "שבועיים קדימה" list: every important test, assignment and event in the next 14 days.
+// The student's "מבחנים קרובים" list: every important test, assignment and event in the next 14 days.
 // Items that come from the timetable's events can be tapped to open their material and practice.
 import { Empty } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
@@ -9,11 +9,11 @@ import { EventDetailsButton } from "@/components/EventDetails";
 export type UpcomingItem = { date: string; kind: EventKind; text: string; event?: DayEvent };
 
 export function UpcomingEvents({ items }: { items: UpcomingItem[] }) {
-  if (!items.length) return <Empty>אין מבחנים, הגשות או אירועים בשבועיים הקרובים.</Empty>;
+  if (!items.length) return <Empty>אין מבחנים, הגשות או אירועים קרובים.</Empty>;
   const dates = [...new Set(items.map((i) => i.date))];
   return (
     <section aria-labelledby="ev-h" className="overflow-hidden rounded-xl border border-line bg-card">
-      <h2 id="ev-h" className="border-b border-line px-4 py-3 text-lg font-bold">שבועיים קדימה — אירועים חשובים</h2>
+      <h2 id="ev-h" className="border-b border-line px-4 py-3 text-lg font-bold">מבחנים קרובים — אירועים חשובים</h2>
       <p className="border-b border-line bg-bg px-4 py-2 text-sm text-muted">כל המבחנים, ההגשות והאירועים של הכיתה ב־14 הימים הקרובים. לוחצים על פריט כדי לראות את החומר והתרגולים.</p>
       {dates.map((d) => (
         <section key={d} className="border-b border-line px-4 py-2.5 last:border-0">

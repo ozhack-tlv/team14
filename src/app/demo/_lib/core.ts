@@ -413,6 +413,6 @@ export function alertCancellations(db: DB, date: string) {
   const label = dayLabel(date, today, addDays(today, 1), weekdayName(date), formatShort(date));
   for (const cls of CLASSES) {
     const msg = studentAlert(label, c.filter((l) => l.classIds.includes(cls.id)), r.filter((l) => l.classIds.includes(cls.id)));
-    if (msg) db.pushes.push({ id: nextId(db), to: `תלמידי ${cls.name}`, role: "student", classId: cls.id, ...msg, url: `/demo/student?day=${date}`, createdAt: nowISO() });
+    if (msg) db.pushes.push({ id: nextId(db), to: `תלמידי ${cls.name}`, role: "student", classId: cls.id, ...msg, url: `/demo/student?day=${date}`, createdAt: nowISO(), date });
   }
 }

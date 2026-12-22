@@ -96,7 +96,7 @@ function ensureLive(db: DB, date: string) {
 
 function alertStudents(db: DB, date: string, classIds: string[], title: string, body: string) {
   for (const cls of new Set(classIds)) {
-    db.pushes.push({ id: nextId(db), to: `תלמידי ${className(cls)}`, role: "student", classId: cls, title, body, url: `/demo/student?day=${date}`, createdAt: nowISO() });
+    db.pushes.push({ id: nextId(db), to: `תלמידי ${className(cls)}`, role: "student", classId: cls, title, body, url: `/demo/student?day=${date}`, createdAt: nowISO(), date });
   }
 }
 

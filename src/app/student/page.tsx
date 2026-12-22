@@ -103,7 +103,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/student">["
           {showToday && <Link href={`/student?day=${todayReal}`} aria-current={dayMode && picked === todayReal ? "page" : undefined} className={tab(dayMode && picked === todayReal)}>היום</Link>}
           <Link href={`/student?day=${next}`} aria-current={dayMode && picked === next ? "page" : undefined} className={tab(dayMode && picked === next)}>{next === addDays(todayReal, 1) ? "מחר" : weekdayName(next)}</Link>
           <Link href={`/student?d=week&week=${weekStart}`} aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
-          <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>שבועיים קדימה</Link>
+          <Link href="/student?d=events" aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>מבחנים קרובים</Link>
         </nav>
 
         {!isEvents && (

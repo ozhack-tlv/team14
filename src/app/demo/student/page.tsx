@@ -9,6 +9,7 @@ import { DayView, WeekView } from "@/components/Timetable";
 import { eventWhen, visibleTo } from "@/lib/eventKinds";
 import { UpcomingEvents } from "@/components/UpcomingEvents";
 import { mutate, useDB, type DB } from "@/app/demo/_lib/store";
+import { pushDate } from "@/app/demo/_lib/db";
 import { classDay, classEvents } from "@/app/demo/_lib/core";
 import { DemoLoading, DemoShell } from "@/app/demo/_lib/ui";
 import { BELLS, CLASSES, GRADES } from "@/app/demo/_lib/school";
@@ -86,7 +87,7 @@ function Content({ db, cls, sp }: { db: DB; cls: (typeof CLASSES)[number]; sp: U
           {showToday && <Link href={`${BASE}?day=${todayReal}`} aria-current={dayMode && picked === todayReal ? "page" : undefined} className={tab(dayMode && picked === todayReal)}>היום</Link>}
           <Link href={`${BASE}?day=${next}`} aria-current={dayMode && picked === next ? "page" : undefined} className={tab(dayMode && picked === next)}>{next === addDays(todayReal, 1) ? "מחר" : weekdayName(next)}</Link>
           <Link href={`${BASE}?d=week&week=${weekStart}`} aria-current={isWeek ? "page" : undefined} className={tab(isWeek)}>שבוע</Link>
-          <Link href={`${BASE}?d=events`} aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>שבועיים קדימה</Link>
+          <Link href={`${BASE}?d=events`} aria-current={isEvents ? "page" : undefined} className={tab(isEvents)}>מבחנים קרובים</Link>
         </nav>
 
         {!isEvents && (
@@ -109,7 +110,8 @@ function Content({ db, cls, sp }: { db: DB; cls: (typeof CLASSES)[number]; sp: U
         )}
 
         {(() => {
-          const recent = db.pushes.filter((p) => p.role === "student" && p.classId === cls.id).slice(-3).reverse();
+          // Each day shows only the alerts about that day (a substitute on Monday must not appear on Thursday).
+          const recent = db.pushes.filter((p) => p.role === "student" && p.classId === cls.id && pushDate(p) === picked).slice(-3).reverse();
           if (!recent.length || isWeek || isEvents) return null;
           return (
             <section role="status" aria-label="התראות לכיתה" className="enter flex flex-col gap-2">

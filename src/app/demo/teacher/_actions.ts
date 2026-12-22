@@ -230,7 +230,7 @@ export function requestTask(fd: FormData): TaskResult {
     for (const cls of g.classIds) {
       const name = CLASSES.find((c) => c.id === cls)?.name ?? cls;
       db.pushes.push({ id: nextId(db), to: `תלמידי ${name}`, role: "student", classId: cls, title: `חדש במערכת: ${kindText}`,
-        body: `${title}, ${formatShort(date)}. לחצו עליו במערכת כדי לראות את החומר והתרגולים.`, url: `/demo/student?day=${date}`, createdAt: nowISO() });
+        body: `${title}, ${formatShort(date)}. לחצו עליו במערכת כדי לראות את החומר והתרגולים.`, url: `/demo/student?day=${date}`, createdAt: nowISO(), date });
     }
     return { url: "/demo/teacher/tasks?sent=1" };
   });

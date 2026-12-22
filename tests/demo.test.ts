@@ -7,7 +7,7 @@ import { emptyDB } from "../src/app/demo/_lib/db";
 import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
 import { seedDB } from "../src/app/demo/_lib/seed";
 import { approveAll, approveSubstitute, pendingLessons, pendingTotal, simulateAbsence } from "../src/app/demo/_lib/pending";
-import type { DB } from "../src/app/demo/_lib/db";
+import { pushDate, type DB } from "../src/app/demo/_lib/db";
 
 /** A teacher who teaches י׳2 that day reports a full-day absence. */
 function reportFor(db: DB, date: string) {
@@ -179,5 +179,27 @@ describe("simple approval: inline recommendation, one-tap approve, approve all",
     const slots = subs.map((d) => `${d.teacherId}:${d.period}`);
     expect(new Set(slots).size).toBe(slots.length);
     expect(db.pushes.some((p) => p.role === "student")).toBe(true);
+  });
+});
+
+describe("student alerts belong to one day", () => {
+  it("an approved substitute alerts students with the day of the change", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const sim = simulateAbsence(db)!;
+    approveAll(db, sim.date);
+    const alerts = db.pushes.filter((p) => p.role === "student" && p.title.startsWith("שינוי במערכת"));
+    expect(alerts.length).toBeGreaterThan(0);
+    for (const a of alerts) {
+      expect(a.date).toBe(sim.date);
+      expect(pushDate(a)).toBe(sim.date);
+    }
+  });
+
+  it("alerts saved before the date field existed get their day from the link, and undated ones match no day", () => {
+    const base = { id: 1, to: "", role: "student" as const, title: "שינוי במערכת", body: "", createdAt: "" };
+    expect(pushDate({ ...base, url: "/demo/student?day=2026-12-14" })).toBe("2026-12-14");
+    expect(pushDate({ ...base, url: "/demo/student?day=2026-12-14", date: "2026-12-15" })).toBe("2026-12-15");
+    expect(pushDate({ ...base, url: "/demo/student" })).toBeNull();
   });
 });

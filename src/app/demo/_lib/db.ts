@@ -25,7 +25,13 @@ export type SchoolEvent = {
   requestedBy: string | null; status: "pending" | "approved" | "rejected" | "cancelled"; adminNote: string | null; createdAt: string;
 };
 /** A simulated phone alert (the real site sends Web Push). */
-export type Push = { id: number; to: string; role: "student" | "teacher" | "admin"; teacherId?: string; classId?: string; title: string; body: string; url: string; createdAt: string };
+export type Push = { id: number; to: string; role: "student" | "teacher" | "admin"; teacherId?: string; classId?: string; title: string; body: string; url: string; createdAt: string; date?: string };
+/** The school day (YYYY-MM-DD) a student alert is about. Alerts saved before this existed carry it in their url (?day=...). */
+export function pushDate(p: Pick<Push, "date" | "url">): string | null {
+  if (p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) return p.date;
+  const m = /[?&]day=(\d{4}-\d{2}-\d{2})/.exec(p.url ?? "");
+  return m ? m[1] : null;
+}
 
 export type DB = {
   v: number;

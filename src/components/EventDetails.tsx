@@ -1,5 +1,5 @@
 "use client";
-// A test / assignment / event on the student's timetable or in the "שבועיים קדימה" list: tap it to open
+// A test / assignment / event on the student's timetable or in the "מבחנים קרובים" list: tap it to open
 // its details, the study material (חומר למבחן) and the practice exercises / links (תרגולים וקישורים).
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatDate } from "@/lib/dates";
