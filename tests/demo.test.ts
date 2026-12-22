@@ -6,8 +6,8 @@ import { currentOrNextSchoolDay, dayIndex, nextSchoolDay, todayIL } from "../src
 import { emptyDB } from "../src/app/demo/_lib/db";
 import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
 import { seedDB } from "../src/app/demo/_lib/seed";
-import { approveAll, approveSubstitute, pendingLessons, pendingTotal, reportedAbsences, simulateAbsence } from "../src/app/demo/_lib/pending";
-import { pushDate, type DB } from "../src/app/demo/_lib/db";
+import { approveAll, approveSubstitute, reopenCoveredLessons, pendingLessons, pendingTotal, reportedAbsences, simulateAbsence } from "../src/app/demo/_lib/pending";
+import { nextId, pushDate, type DB } from "../src/app/demo/_lib/db";
 
 /** A teacher who teaches י׳2 that day reports a full-day absence. */
 function reportFor(db: DB, date: string) {
@@ -252,5 +252,28 @@ describe("a teacher's absence report is visible to the admin", () => {
     const r = reportedAbsences(db).find((x) => x.teacherId === seeded.teacherId && x.date === date)!;
     expect(r).toBeTruthy();
     expect(r.lessons).toBeGreaterThan(0);
+  });
+});
+
+describe("reporting the same absence again after it was handled", () => {
+  it("Yossi Mizrahi on Wednesday 23.12: after approval, a new report brings his lessons back for approval", () => {
+    at("2026-12-22T07:42:00Z");
+    const db = seedDB();
+    const date = "2026-12-23";
+    const report = () => {
+      for (const a of db.absences) if (a.teacherId === "tch_yossi" && a.date === date && a.status === "active") a.status = "cancelled";
+      const id = nextId(db);
+      db.absences.push({ id, teacherId: "tch_yossi", date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: new Date().toISOString(), reported: true });
+      reopenCoveredLessons(db, id);
+    };
+    report();
+    const first = pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi");
+    expect(first.length).toBe(3);
+    approveAll(db, date);
+    expect(pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi").length).toBe(0);
+    report();
+    const again = pendingLessons(db, date).filter((p) => p.absentId === "tch_yossi");
+    expect(again.length).toBe(3);
+    expect(again.every((p) => p.recommended)).toBe(true);
   });
 });

@@ -8,7 +8,7 @@ import { TEACHERS, WEEKLY_LESSONS, type Teacher, type WeeklyLesson } from "./sch
 import { seededLitDetails, seededMathDetails } from "./seed";
 
 export type Reason = "sick" | "child_sick" | "reserve" | "other" | "vacation";
-export type Absence = { id: number; teacherId: string; date: string; periodFrom: number; periodTo: number; reason: Reason; note: string | null; status: "active" | "cancelled"; createdAt: string; reported?: boolean };
+export type Absence = { id: number; teacherId: string; date: string; periodFrom: number; periodTo: number; reason: Reason; note: string | null; status: "active" | "cancelled"; createdAt: string; reported?: boolean; reopened?: string[] };
 export type Version = {
   id: number; date: string; status: "draft" | "published" | "superseded";
   summary: { violations?: number; cancelled?: number; moved?: number; substituted?: number; absencesLessons?: number; windowsAvoided?: number; computeMs?: number; method?: string };

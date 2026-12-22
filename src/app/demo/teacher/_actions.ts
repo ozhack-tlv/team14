@@ -6,7 +6,7 @@ import { DECLINE_REASONS } from "@/lib/substitution";
 import { EVENT_KINDS, TEACHER_KINDS, type EventKind } from "@/lib/eventKinds";
 import { mutate, nextId, nowISO, type DB, type Reason } from "@/app/demo/_lib/store";
 import { notifyAdmins, subjectName, teacherName } from "@/app/demo/_lib/core";
-import { setGuide } from "@/app/demo/_lib/pending";
+import { reopenCoveredLessons, setGuide } from "@/app/demo/_lib/pending";
 import { BELLS } from "@/app/demo/_lib/school";
 import { classNames, myGroups } from "./_data";
 import { packDetails } from "@/lib/eventMaterials";
@@ -52,7 +52,10 @@ export function reportAbsence(fd: FormData): string {
     const createdAt = nowISO();
     for (const date of dates) {
       for (const a of db.absences) if (a.teacherId === u.uid && a.date === date && a.status === "active") a.status = "cancelled";
-      db.absences.push({ id: nextId(db), teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt, reported: true });
+      const id = nextId(db);
+      db.absences.push({ id, teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt, reported: true });
+      // reported again after this day was already handled: bring the covered lessons back for approval
+      reopenCoveredLessons(db, id);
     }
     const REASON_HE: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד/ה", reserve: "מילואים", other: "אחר" };
     if (dates.length)
