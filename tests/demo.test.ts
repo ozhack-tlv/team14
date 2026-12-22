@@ -6,7 +6,7 @@ import { currentOrNextSchoolDay, dayIndex, nextSchoolDay, todayIL } from "../src
 import { emptyDB } from "../src/app/demo/_lib/db";
 import { applyDayEdit, classDay, loadEngineInput, placedFromRows, publishVersion, rankSubstitutes, computeDraft } from "../src/app/demo/_lib/core";
 import { seedDB } from "../src/app/demo/_lib/seed";
-import { approveAll, approveSubstitute, pendingLessons, pendingTotal, simulateAbsence } from "../src/app/demo/_lib/pending";
+import { approveAll, approveSubstitute, pendingLessons, pendingTotal, reportedAbsences, simulateAbsence } from "../src/app/demo/_lib/pending";
 import { pushDate, type DB } from "../src/app/demo/_lib/db";
 
 /** A teacher who teaches י׳2 that day reports a full-day absence. */
@@ -201,5 +201,56 @@ describe("student alerts belong to one day", () => {
     expect(pushDate({ ...base, url: "/demo/student?day=2026-12-14" })).toBe("2026-12-14");
     expect(pushDate({ ...base, url: "/demo/student?day=2026-12-14", date: "2026-12-15" })).toBe("2026-12-15");
     expect(pushDate({ ...base, url: "/demo/student" })).toBeNull();
+  });
+});
+
+describe("a teacher's absence report is visible to the admin", () => {
+  const report = (db: DB, teacherId: string, date: string) => {
+    for (const a of db.absences) if (a.teacherId === teacherId && a.date === date && a.status === "active") a.status = "cancelled";
+    db.absences.push({ id: 95000 + db.absences.length, teacherId, date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: new Date().toISOString(), reported: true });
+  };
+
+  it("a fresh demo lists no reports, the seeded absences are not counted as new reports", () => {
+    at("2026-12-22T05:00:00Z");
+    expect(reportedAbsences(seedDB())).toEqual([]);
+  });
+
+  it("a report on a day with lessons that need a substitute is listed as waiting", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const date = nextSchoolDay(currentOrNextSchoolDay(todayIL()));
+    const teacherId = db.lessons.find((l) => l.isActive && l.day === dayIndex(date) && l.teacherId)!.teacherId!;
+    report(db, teacherId, date);
+    const r = reportedAbsences(db).find((x) => x.teacherId === teacherId && x.date === date)!;
+    expect(r).toBeTruthy();
+    expect(r.waiting).toBeGreaterThan(0);
+    expect(pendingLessons(db, date).some((p) => p.absentId === teacherId)).toBe(true);
+  });
+
+  it("a report on a day where the teacher has no lessons is still listed for the admin", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const date = currentOrNextSchoolDay(todayIL());
+    const teacherId = db.teachers.find((t) => t.active && !db.lessons.some((l) => l.isActive && l.teacherId === t.id && l.day === dayIndex(date)))!.id;
+    report(db, teacherId, date);
+    expect(pendingLessons(db, date).some((p) => p.absentId === teacherId)).toBe(false);
+    const r = reportedAbsences(db).find((x) => x.teacherId === teacherId && x.date === date)!;
+    expect(r).toBeTruthy();
+    expect(r.lessons).toBe(0);
+    expect(r.waiting).toBe(0);
+  });
+
+  it("a report whose lessons were already covered is still listed", () => {
+    at("2026-12-22T05:00:00Z");
+    const db = seedDB();
+    const date = currentOrNextSchoolDay(todayIL());
+    // a seeded absence of today whose lessons the published version already covered
+    const seeded = db.absences.find((a) => a.date === date && a.status === "active"
+      && db.lessons.some((l) => l.isActive && l.teacherId === a.teacherId && l.day === dayIndex(date)))!;
+    expect(seeded).toBeTruthy();
+    report(db, seeded.teacherId, date);
+    const r = reportedAbsences(db).find((x) => x.teacherId === seeded.teacherId && x.date === date)!;
+    expect(r).toBeTruthy();
+    expect(r.lessons).toBeGreaterThan(0);
   });
 });

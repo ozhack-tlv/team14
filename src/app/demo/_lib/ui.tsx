@@ -106,7 +106,7 @@ export function DemoBanner() {
         <span aria-hidden className="relative flex size-2.5 shrink-0"><span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50 motion-reduce:animate-none" /><span className="relative inline-flex size-2.5 rounded-full bg-success" /></span>
         <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-primary-strong sm:text-sm"><span className="hidden sm:inline">מצב התנסות חי — </span><span dir="ltr" className="font-serif">SchoolFlow</span></p>
         <Link href="/demo" className="shrink-0 rounded-md px-1.5 py-1 text-[13px] font-semibold text-primary hover:underline sm:px-2 sm:text-sm">החלפת תפקיד</Link>
-        <Link href="/demo/admin" onClick={() => mutate((d) => { d.me.admin = true; })} className="relative shrink-0 rounded-md px-1.5 py-1 text-[13px] font-semibold text-primary hover:underline sm:px-2 sm:text-sm" aria-label={waiting ? `הנהלה, ${waiting} שיעורים מחכים לאישור` : "הנהלה"}>
+        <Link href="/demo/admin" onClick={() => mutate((d) => { d.me.admin = true; })} className="relative inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-md px-2.5 py-1 text-[13px] font-semibold text-primary transition-colors hover:bg-card hover:underline active:bg-card sm:text-sm" aria-label={waiting ? `הנהלה, ${waiting} שיעורים מחכים לאישור` : "הנהלה"}>
           הנהלה
           {waiting > 0 && <span className="absolute -top-1 -end-1.5 grid min-w-[18px] animate-bounce place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-[18px] text-white motion-reduce:animate-none">{waiting}</span>}
         </Link>

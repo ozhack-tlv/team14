@@ -9,6 +9,7 @@ import { DemoLoading, DemoShell, adminNav } from "@/app/demo/_lib/ui";
 import { markDeclineHandled, publish, recompute } from "./_actions";
 import { defaultAdminDate, pendingLessons } from "@/app/demo/_lib/pending";
 import { ApproveAllBar, CleanEmpty, PendingList } from "./_pending";
+import { ReportedAbsences } from "./_reports";
 import { GetForm, Submit, TIMES, useAct, useAdmin, useSP } from "./_parts";
 
 type Todo = {
@@ -125,6 +126,8 @@ export default function DemoAdminPage() {
             </GetForm>
           </nav>
         </div>
+
+        <ReportedAbsences date={date} />
 
         {pending.length > 0 && (
           <section aria-labelledby="pend-h" className="flex flex-col gap-3">

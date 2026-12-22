@@ -11,6 +11,7 @@ import { classifyRow, dayCounts } from "@/lib/schedule/dashboard";
 import { markDeclineHandled } from "./people-actions";
 import { publish, recompute } from "./actions";
 import { AlertsBar } from "@/components/AlertsBar";
+import { AutoRefresh } from "@/components/AutoRefresh";
 
 export default function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
@@ -35,7 +36,21 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
   const today = todayIL();
   const next = nextSchoolDay();
   const dateParam = str(sp.date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : next;
+  // No day chosen: open the first day (today or later) where an absent teacher's lessons still need a substitute,
+  // so an absence reported for today is not hidden behind the default "next school day". Otherwise the next school day.
+  let date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isSchoolDay(dateParam) ? dateParam : "";
+  if (!date) {
+    const open = (await sql`
+      select distinct a.date::text as date
+      from absences a join lessons l on l.teacher_id = a.teacher_id and l.is_active and l.day = extract(dow from a.date)
+        and l.period between a.period_from and a.period_to
+      left join schedule_versions v on v.date = a.date and v.status = 'published'
+      left join daily_lessons d on d.version_id = v.id and d.lesson_id = l.id
+      where a.status = 'active' and a.date >= ${today}::date
+        and (d.lesson_id is null or (d.teacher_id = a.teacher_id and d.status <> 'cancelled'))
+      order by 1 limit 1`) as R[];
+    date = (open[0]?.date as string | undefined) ?? next;
+  }
   const div = str(sp.div) === "middle" || str(sp.div) === "high" ? str(sp.div) : "";
   const showAll = sp.show === "all";
 
@@ -49,6 +64,11 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
     sql`select count(*)::int as n from school_events where status = 'pending' and date >= ${today}::date`,
   ]);
   const waiting = (requests as R[])[0].n as number;
+  // active absence reports (today or later) on days other than the one displayed
+  const otherDays = (await sql`
+    select a.date::text as date, count(distinct a.teacher_id)::int as n from absences a
+    where a.status = 'active' and a.date >= ${today}::date and a.date <> ${date}::date
+    group by a.date order by a.date`) as R[];
   const time = new Map((bells as R[]).map((b) => [b.period as number, `${b.s}–${b.e}`]));
   const version = versions[0] as R | undefined;
   const rows: ViewRow[] = version ? await versionRows(version.id as number) : [];
@@ -119,6 +139,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
 
   return (
     <Shell nav={adminNav} who={user.name} switchTo={teacherSwitch(user)} wide>
+      <AutoRefresh seconds={30} />
       <div className="flex flex-col gap-4">
         {/* 1. Which day */}
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -143,6 +164,19 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
         {typeof sp.error === "string" && <Notice tone="danger">{sp.error}</Notice>}
         {sp.published && <Notice tone="success">המערכת פורסמה. תלמידים ומורים רואים אותה עכשיו.</Notice>}
         {sp.computed && <Notice tone="success">נשמרה טיוטה עם הצעות לשיעורים הפתוחים. התלמידים לא רואים אותה עד הפרסום.</Notice>}
+        {otherDays.length > 0 && (
+          <Notice tone="warn">
+            <span className="font-semibold">יש היעדרויות מדווחות בימים אחרים: </span>
+            {otherDays.map((o, i) => (
+              <span key={o.date as string}>
+                {i > 0 && " · "}
+                <Link href={"/admin?date=" + (o.date as string)} className="font-semibold text-primary underline underline-offset-2">
+                  {weekdayName(o.date as string)} {formatShort(o.date as string)} ({o.n as number})
+                </Link>
+              </span>
+            ))}
+          </Notice>
+        )}
         {waiting > 0 && (
           <Notice tone="warn" action={<Link href="/admin/events" className={btnGhostSm}>לאישור</Link>}>
             {waiting === 1 ? "מורה ביקש/ה להוסיף מבחן או מטלה, וזה מחכה לאישור שלך." : `${waiting} בקשות של מורים (מבחנים ומטלות) מחכות לאישור שלך.`}

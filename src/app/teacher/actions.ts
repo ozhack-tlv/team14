@@ -53,6 +53,8 @@ export async function reportAbsence(formData: FormData) {
     await notifyAdmins(`דיווח היעדרות: ${user.name}`, `${REASON_HE[reason] ?? reason}, ${formatShort(dates[0])}${dates.length > 1 ? ` עד ${formatShort(dates[dates.length - 1])}` : ""}${from > 0 || to < 10 ? `, שעות ${from}–${to}` : ""}`);
   const late = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) >= "20:00" && dates[0] === nextSchoolDay();
   revalidatePath("/teacher");
+  revalidatePath("/admin");
+  revalidatePath("/admin/absences");
   redirect(late ? "/teacher?reported=late" : "/teacher?reported=1");
 }
 

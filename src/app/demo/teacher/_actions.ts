@@ -52,7 +52,7 @@ export function reportAbsence(fd: FormData): string {
     const createdAt = nowISO();
     for (const date of dates) {
       for (const a of db.absences) if (a.teacherId === u.uid && a.date === date && a.status === "active") a.status = "cancelled";
-      db.absences.push({ id: nextId(db), teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt });
+      db.absences.push({ id: nextId(db), teacherId: u.uid, date, periodFrom: from, periodTo: to, reason: reason as Reason, note, status: "active", createdAt, reported: true });
     }
     const REASON_HE: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד/ה", reserve: "מילואים", other: "אחר" };
     if (dates.length)

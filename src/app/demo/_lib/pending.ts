@@ -150,7 +150,7 @@ export function simulateAbsence(db: DB): { date: string; teacherId: string; name
   const pool = db.teachers.filter((t) => t.active && !absent.has(t.id) && count(t.id) >= 2);
   const pick = pool.filter((t) => count(t.id, "cls_y2") > 0).sort((a, b) => count(b.id) - count(a.id))[0] ?? pool[0];
   if (!pick) return null;
-  db.absences.push({ id: nextId(db), teacherId: pick.id, date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: nowISO() });
+  db.absences.push({ id: nextId(db), teacherId: pick.id, date, periodFrom: 0, periodTo: 10, reason: "sick", note: null, status: "active", createdAt: nowISO(), reported: true });
   return { date, teacherId: pick.id, name: pick.fullName };
 }
 
@@ -178,4 +178,40 @@ export function readGuide(): Guide | null {
     } catch { storageBlocked = true; }
   }
   return g && Date.now() - g.at < 15 * 60_000 ? g : null;
+}
+
+// ── absence reports the admin must see, even when they leave no lesson to approve ──
+export type AbsenceReport = {
+  id: number; teacherId: string; teacher: string; date: string; reason: string; createdAt: string;
+  periodFrom: number; periodTo: number;
+  /** lessons this teacher has on that day (weekly timetable) */
+  lessons: number;
+  /** of those, lessons still waiting for a substitute */
+  waiting: number;
+  /** of those, lessons already covered in the live version (substitute / cancelled / moved) */
+  covered: number;
+};
+const REPORT_REASON: Record<string, string> = { sick: "מחלה", child_sick: "מחלת ילד/ה", reserve: "מילואים", other: "אחר", vacation: "יום בחירה" };
+export const reportReason = (r: string) => REPORT_REASON[r] ?? r;
+
+/**
+ * Absences a teacher reported in this demo (today or later). The pending cards only list lessons that still
+ * need a substitute, so a report on a day the teacher has no lessons, or whose lessons were already covered,
+ * used to be invisible on the admin dashboard. These reports are listed explicitly.
+ */
+export function reportedAbsences(db: DB): AbsenceReport[] {
+  const today = todayIL();
+  return db.absences
+    .filter((a) => a.reported && a.status === "active" && a.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
+    .map((a) => {
+      const dow = dayIndex(a.date);
+      const mine = db.lessons.filter((l) => l.isActive && l.teacherId === a.teacherId && l.day === dow && l.period >= a.periodFrom && l.period <= a.periodTo);
+      const waitingIds = new Set(pendingLessons(db, a.date).filter((p) => p.absentId === a.teacherId).map((p) => p.lessonId));
+      const waiting = mine.filter((l) => waitingIds.has(l.id)).length;
+      return {
+        id: a.id, teacherId: a.teacherId, teacher: teacherName(db, a.teacherId) ?? "", date: a.date, reason: a.reason, createdAt: a.createdAt,
+        periodFrom: a.periodFrom, periodTo: a.periodTo, lessons: mine.length, waiting, covered: mine.length - waiting,
+      };
+    });
 }
